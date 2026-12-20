@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Budget Stipendio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Budget Stipendio</h1>
+    <p class="sub">Periodo di 31 giorni dal giorno di stipendio</p>
+
+    <label>Stipendio (€)
+      <input id="stipendio" type="number" value="2000" min="0" step="10">
+    </label>
+
+    <label>Spese obbligatorie (€)
+      <input id="obbligatorie" type="number" value="1023" min="0" step="10">
+    </label>
+
+    <label>PAC / investimenti (€)
+      <input id="pac" type="number" value="260" min="0" step="10">
+    </label>
+
+    <label>Fondo emergenza (€)
+      <input id="emergenza" type="number" value="200" min="0" step="10">
+    </label>
+
+    <section class="risultati">
+      <div><span>Restante per svaghi</span><strong id="restante">—</strong></div>
+      <div><span>Al giorno (31 giorni)</span><strong id="alGiorno">—</strong></div>
+      <div><span>Tasso di risparmio</span><strong id="tasso">—</strong></div>
+    </section>
+
+    <p id="avviso" class="avviso"></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
