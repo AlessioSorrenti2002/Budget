@@ -1,67 +1,82 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="it">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Budget Stipendio</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reverse Budgeting</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
-    <h1>Budget Stipendio</h1>
-    <p>Reverse budgeting dal giorno di stipendio</p>
+  <main class="app">
+    <header>
+      <p class="eyebrow">Reverse budgeting italiano</p>
+      <h1>Prima risparmi, poi spendi tranquillo.</h1>
+      <p class="subtitle">Niente registro spese. Il giorno dello stipendio separi i soldi e sai subito quanto puoi spendere di svaghi.</p>
+    </header>
 
-    <h2>1. Impostazioni</h2>
-    <label>Giorno stipendio ogni mese (1-28)
-      <input id="giornoStipendio" type="number" value="16" min="1" max="28">
-    </label><br>
-    <label>Primo stipendio ricevuto, data
-      <input id="dataInizio" type="date">
-    </label><br>
-    <label>Stipendio ricevuto (€)
-      <input id="stipendio" type="number" value="2000" min="0" step="10">
-    </label>
+    <section class="card">
+      <h2>1 · Lo stipendio</h2>
+      <div class="grid">
+        <label>Stipendio ricevuto (€)
+          <input id="salary" type="number" inputmode="decimal" value="2000">
+        </label>
+        <label>Giorno di accredito
+          <input id="salaryDay" type="number" min="1" max="28" value="16">
+        </label>
+      </div>
+      <p id="period" class="note"></p>
+    </section>
 
-    <h3>Spese di prima necessità (€/mese)</h3>
-    <label>Alimenti <input id="alimenti" type="number" value="300" min="0" step="10"></label><br>
-    <label>Affitto <input id="affitto" type="number" value="600" min="0" step="10"></label><br>
-    <label>Assicurazioni <input id="assicurazioni" type="number" value="0" min="0" step="10"></label><br>
-    <label>Bollette <input id="bollette" type="number" value="123" min="0" step="10"></label><br>
-    <label>Altre necessità <input id="altreNecessita" type="number" value="0" min="0" step="10"></label>
+    <section class="card">
+      <h2>2 · Le quattro sezioni</h2>
+      <div class="sections">
+        <article class="section primary">
+          <h3>Beni primari</h3>
+          <div id="primaryList"></div>
+          <button id="addPrimary" type="button">+ Aggiungi spesa fissa</button>
+          <strong id="primaryTotal"></strong>
+        </article>
+        <article class="section">
+          <h3>Investimento</h3>
+          <label>Percentuale del restante <input id="investPct" type="range" min="0" max="80" value="20"></label>
+          <strong id="investAmount"></strong>
+        </article>
+        <article class="section">
+          <h3>Conto emergenza</h3>
+          <label>Percentuale del restante <input id="emergencyPct" type="range" min="0" max="90" value="50"></label>
+          <strong id="emergencyAmount"></strong>
+        </article>
+        <article class="section fun">
+          <h3>Svaghi</h3>
+          <p>Percentuale automatica del restante</p>
+          <strong id="funAmount"></strong>
+          <span id="funPct"></span>
+        </article>
+      </div>
+      <p id="remaining" class="note"></p>
+    </section>
 
-    <h3>Accantonamenti (€/mese)</h3>
-    <label>Risparmi / PAC <input id="pac" type="number" value="260" min="0" step="10"></label><br>
-    <label>Conto emergenza <input id="emergenza" type="number" value="200" min="0" step="10"></label>
+    <section class="card hero">
+      <h2>3 · Quanto puoi spendere di svaghi</h2>
+      <p class="big" id="funBig"></p>
+      <p id="funSplit"></p>
+    </section>
 
-    <h2>2. Dashboard</h2>
-    <p id="periodo"></p>
-    <p>Stipendio: <strong id="dashStipendio"></strong> |
-       Necessità: <strong id="dashNecessita"></strong> |
-       Svaghi disponibili: <strong id="dashSvaghi"></strong> |
-       Rimanente dopo spese registrate: <strong id="dashRimanente"></strong></p>
-    <p id="avviso"></p>
+    <section class="card">
+      <h2>4 · Movimenti da fare</h2>
+      <label class="check"><input type="checkbox"> Sposta <strong id="moveInvest"></strong> su investimento / PAC</label>
+      <label class="check"><input type="checkbox"> Sposta <strong id="moveEmergency"></strong> sul conto emergenza</label>
+      <label class="check"><input type="checkbox"> Lascia <strong id="moveFun"></strong> sul conto svaghi</label>
+      <label class="check"><input type="checkbox"> Lascia <strong id="movePrimary"></strong> per beni primari</label>
+    </section>
 
-    <canvas id="torta" width="420" height="420"></canvas>
-    <p id="tortaTesto">Totale stipendio</p>
-    <ul id="legenda"></ul>
-
-    <h2>3. Registra spesa</h2>
-    <p id="giornoScelto">Clicca un giorno nella tabella sotto.</p>
-    <label>Categoria
-      <select id="categoria">
-        <option>Alimenti</option><option>Affitto</option><option>Assicurazioni</option>
-        <option>Bollette</option><option>Altre necessità</option><option>Svaghi</option>
-        <option>Risparmi</option><option>Conto emergenza</option>
-      </select>
-    </label>
-    <label>Importo (€) <input id="importo" type="number" min="0" step="0.01"></label>
-    <button id="aggiungi" type="button">Registra spesa</button>
-
-    <h2>4. Tabella 31 giorni</h2>
-    <table border="1" cellpadding="6">
-      <thead><tr><th>Giorno</th><th>Data</th><th>Spese registrate</th><th>Totale giorno</th></tr></thead>
-      <tbody id="tabella"></tbody>
-    </table>
+    <section class="card">
+      <h2>5 · Obiettivo</h2>
+      <label>Nome obiettivo <input id="goalName" type="text" value="3 mesi tranquillo"></label>
+      <label>Già risparmiato (€) <input id="goalSaved" type="number" value="438"></label>
+      <div class="bar"><div id="goalBar"></div></div>
+      <p id="goalText" class="note"></p>
+    </section>
   </main>
   <script src="app.js"></script>
 </body>
