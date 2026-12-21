@@ -71,7 +71,7 @@ function update(render=true){
   const heaviest=[...state.primary].sort((a,b)=>b.amount-a.amount)[0];
   $('primaryAnalysis').textContent=primary?`${Math.round(primary/state.salary*100)}% dello stipendio · ${eur.format(primary*12)}/anno · ${heaviest.name} ${eur.format(heaviest.amount*12)}/anno · −10 €/mese = +120 €/anno`:'';
   $('remainingText').textContent=`Restante ${eur2.format(remaining)} · Risparmio ${eur2.format(saved)}`;
-  const parts=[['Investimento',invest,'#0a8a5f'],['Conto emergenza',emergency,'#087ea4'],['Svaghi',fun,'#7ac70c'],['Beni primari',primary,'#93a892']];
+  const parts=[['Investimento',invest,'#0b8a5f'],['Conto emergenza',emergency,'#0a7ea4'],['Svaghi',fun,'#7fb800'],['Beni primari',primary,'#93a48f']];
   const donut=$('donut'),center=$('donutCenter');
   const setCenter=(name,amount,sub)=>{center.innerHTML=`<small>${name}</small><strong>${eur.format(amount)}</strong><span>${sub}</span>`};
   const resetCenter=()=>setCenter('Stipendio',state.salary,`accredito il ${state.payday}`);
