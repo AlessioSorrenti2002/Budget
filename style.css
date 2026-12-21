@@ -43,3 +43,11 @@ body{transition:background-color .45s ease,color .45s ease}
 .card,.section,.check,input,button{transition:background-color .45s ease,border-color .45s ease,color .45s ease,box-shadow .45s ease}
 .app{animation:fadeIn .6s ease both}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.section.fun{background:#dff5e7;color:#123524}
+body.dark .section.fun{background:#14532d;color:#f4fff7}
+body.dark .section.fun strong{color:#7ee2a8}
+.primaryRow{grid-template-columns:minmax(120px,1fr) 110px 42px}
+.primaryRow input{min-width:0}
+body.dark .primaryRow input{background:#07130d;color:#f4fff7;border-color:#24543a}
+body.dark .removePrimary{background:#0d2116;color:#fda4af;border-color:#7f1d1d}
+@media(max-width:560px){.primaryRow{grid-template-columns:minmax(110px,1fr) 96px 40px}}
