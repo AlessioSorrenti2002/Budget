@@ -58,22 +58,22 @@
       <h2>2. Le quattro sezioni</h2>
       <div class="sections">
         <article class="section inv">
-          <h3>● Investimento</h3><strong id="amountInvest"></strong><div class="pct" id="pctInvestLabel"></div>
+          <h3><span class="dot invDot">●</span> Investimento</h3><strong id="amountInvest"></strong><div class="pct" id="pctInvestLabel"></div>
           <div class="sliderRow"><button type="button" data-step="invest:-1">−</button><input id="pctInvest" type="range" min="0" max="100" step="1" value="30"><button type="button" data-step="invest:1">+</button></div>
           <label>Conto di destinazione<input id="accountInvest" value="Conto risparmio"></label>
         </article>
         <article class="section emg">
-          <h3>● Conto emergenza</h3><strong id="amountEmergency"></strong><div class="pct" id="pctEmergencyLabel"></div>
+          <h3><span class="dot emgDot">●</span> Conto emergenza</h3><strong id="amountEmergency"></strong><div class="pct" id="pctEmergencyLabel"></div>
           <div class="sliderRow"><button type="button" data-step="emergency:-1">−</button><input id="pctEmergency" type="range" min="0" max="100" step="1" value="20"><button type="button" data-step="emergency:1">+</button></div>
           <label>Conto di destinazione<input id="accountEmergency" value="Fondo emergenza"></label>
         </article>
         <article class="section fun">
-          <h3>● Svaghi</h3><strong id="amountFun"></strong><div class="pct" id="pctFunLabel"></div>
+          <h3><span class="dot funDot">●</span> Svaghi</h3><strong id="amountFun"></strong><div class="pct" id="pctFunLabel"></div>
           <div class="sliderRow"><button type="button" data-step="fun:-1">−</button><input id="pctFun" type="range" min="0" max="100" step="1" value="50"><button type="button" data-step="fun:1">+</button></div>
           <label>Conto di destinazione<input id="accountFun" value="Conto svaghi"></label>
         </article>
         <article class="section primary">
-          <h3>● Beni primari</h3><strong id="amountPrimary"></strong>
+          <h3><span class="dot priDot">●</span> Beni primari</h3><strong id="amountPrimary"></strong>
           <div id="primaryList"></div>
           <div class="chips" id="primaryChips"></div>
           <button type="button" id="addPrimary">+ Aggiungi spesa fissa</button>

@@ -64,6 +64,7 @@ function update(render=true){
   $('dashEmergency').textContent=eur.format(emergency);$('dashEmergencySub').textContent=`${eur.format(state.goalSaved)} / ${eur.format(state.goalTarget)}`;
   $('dashRate').textContent=(state.salary?Math.round(saved/state.salary*100):0)+'%';
   $('dashSalary').textContent=eur.format(state.salary);$('dashSalarySub').textContent=`giorno ${state.payday} · tra ${period.daysToNext} giorni`;
+  $('pctInvest').style.setProperty('--fill',state.pctInvest+'%');$('pctEmergency').style.setProperty('--fill',state.pctEmergency+'%');$('pctFun').style.setProperty('--fill',state.pctFun+'%');
   $('amountInvest').textContent=eur.format(invest);$('pctInvestLabel').textContent=state.pctInvest+'%';
   $('amountEmergency').textContent=eur.format(emergency);$('pctEmergencyLabel').textContent=state.pctEmergency+'%';
   $('amountFun').textContent=eur.format(fun);$('pctFunLabel').textContent=state.pctFun+'%';

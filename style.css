@@ -106,3 +106,23 @@ input{color:var(--ink);font-weight:700}
 .check{background:var(--bg);border:0;border-radius:22px;padding:18px}
 button{border-radius:999px}
 @media(max-width:760px){.app{padding:20px 14px 44px}.card{padding:22px}.donutWrap{width:270px;height:270px}.section{min-height:auto}}
+
+/* Fix screenshot VS Code */
+*{min-width:0}
+body{overflow-x:hidden}
+.salaryLayout{grid-template-columns:minmax(0,1fr) 300px}
+.note{overflow-wrap:anywhere}
+.section input,.primaryRow input{background:var(--surface)}
+.section label{margin-top:auto}
+.sliderRow{grid-template-columns:46px minmax(0,1fr) 46px}
+.sliderRow button{width:46px;height:46px;padding:0;border-radius:50%;display:grid;place-items:center}
+input[type=range]{height:8px;border-radius:999px;background:linear-gradient(to right,var(--accent) var(--fill,50%),#d9e2d5 var(--fill,50%));-webkit-appearance:none;appearance:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:22px;border-radius:999px;background:white;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:28px;height:22px;border:0;border-radius:999px;background:white;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
+.dot{font-size:.8em;vertical-align:.08em}
+.invDot{color:var(--inv)}.emgDot{color:var(--emg)}.funDot{color:var(--fun)}.priDot{color:var(--pri)}
+.primaryRow{grid-template-columns:minmax(0,1fr) 120px 42px}
+.primaryRow input{padding:14px 16px}
+.chips button{background:var(--surface);border:0}
+#addPrimary{width:100%;padding:16px}
+@media(max-width:900px){.salaryLayout{grid-template-columns:1fr}.donutWrap{margin:0 auto}}
