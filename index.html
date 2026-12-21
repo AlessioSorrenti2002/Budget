@@ -21,7 +21,7 @@
     <button data-view="goal">Obiettivo</button>
   </nav>
 
-  <section class="view" id="view-dashboard">
+  <section class="view" id="view-dashboard"><h2 class="viewTitle">Dashboard.</h2>
     <section class="card hero fade">
       <p class="eyebrow">Prima paga te stesso</p>
       <div class="big" id="heroSave">489 €</div>
@@ -39,17 +39,19 @@
     </section>
   </section>
 
-  <section class="view hidden" id="view-salary">
+  <section class="view hidden" id="view-salary"><h2 class="viewTitle">Stipendio.</h2>
     <section class="card fade">
       <h2>1. Lo stipendio</h2>
-      <div class="grid">
-        <label>Quanto ricevi (€)<input id="salary" type="number" value="2000"></label>
-        <label>Giorno di accredito<input id="payday" type="number" min="1" max="28" value="16"></label>
-      </div>
-      <p class="note" id="periodText"></p>
-      <div class="allocationWrap">
-        <div class="allocation" id="allocationBar" aria-label="Ripartizione stipendio"></div>
-        <div class="tooltip hidden" id="allocationTooltip"></div>
+      <div class="salaryLayout">
+        <div>
+          <label>Quanto ricevi (€)<input id="salary" type="number" value="2000"></label>
+          <label>Giorno di accredito<input id="payday" type="number" min="1" max="28" value="16"></label>
+          <p class="note" id="periodText"></p>
+        </div>
+        <div class="donutWrap" id="donutWrap">
+          <svg id="donut" viewBox="0 0 200 200" role="img" aria-label="Grafico a ciambella ripartizione stipendio"></svg>
+          <div class="donutCenter" id="donutCenter"></div>
+        </div>
       </div>
     </section>
     <section class="card fade">
@@ -82,11 +84,11 @@
     </section>
   </section>
 
-  <section class="view hidden" id="view-transfers">
+  <section class="view hidden" id="view-transfers"><h2 class="viewTitle">Movimenti.</h2>
     <section class="card fade"><h2>Movimenti</h2><p class="note" id="transferProgress"></p><div id="transferList"></div></section>
   </section>
 
-  <section class="view hidden" id="view-goal">
+  <section class="view hidden" id="view-goal"><h2 class="viewTitle">Obiettivo.</h2>
     <section class="card fade">
       <h2>Obiettivo</h2>
       <div class="grid">

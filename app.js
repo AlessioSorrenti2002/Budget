@@ -71,15 +71,29 @@ function update(render=true){
   const heaviest=[...state.primary].sort((a,b)=>b.amount-a.amount)[0];
   $('primaryAnalysis').textContent=primary?`${Math.round(primary/state.salary*100)}% dello stipendio · ${eur.format(primary*12)}/anno · ${heaviest.name} ${eur.format(heaviest.amount*12)}/anno · −10 €/mese = +120 €/anno`:'';
   $('remainingText').textContent=`Restante ${eur2.format(remaining)} · Risparmio ${eur2.format(saved)}`;
-  const parts=[['Investimento',invest,'var(--inv)'],['Conto emergenza',emergency,'var(--emg)'],['Svaghi',fun,'var(--fun)'],['Beni primari',primary,'var(--pri)']];
-  const bar=$('allocationBar'),tip=$('allocationTooltip');bar.innerHTML='';
+  const parts=[['Investimento',invest,'#0a8a5f'],['Conto emergenza',emergency,'#087ea4'],['Svaghi',fun,'#7ac70c'],['Beni primari',primary,'#93a892']];
+  const donut=$('donut'),center=$('donutCenter');
+  const setCenter=(name,amount,sub)=>{center.innerHTML=`<small>${name}</small><strong>${eur.format(amount)}</strong><span>${sub}</span>`};
+  const resetCenter=()=>setCenter('Stipendio',state.salary,`accredito il ${state.payday}`);
+  donut.innerHTML='';donut.classList.remove('hasHover');
+  const circumference=2*Math.PI*78;let offset=0;
   parts.forEach(([name,amount,color])=>{
-    const seg=document.createElement('div');seg.style.width=(state.salary?amount/state.salary*100:0)+'%';seg.style.background=color;seg.title=`${name} · ${eur.format(amount)} · ${state.salary?Math.round(amount/state.salary*100):0}%`;
-    seg.onmouseenter=()=>{bar.classList.add('hasHover');seg.classList.add('active');tip.textContent=seg.title;tip.classList.remove('hidden');tip.style.left=(seg.offsetLeft+seg.offsetWidth/2)+'px'};
-    seg.onmouseleave=()=>{bar.classList.remove('hasHover');seg.classList.remove('active');tip.classList.add('hidden')};
-    seg.onclick=seg.onmouseenter;
-    bar.appendChild(seg);
+    const frac=state.salary?amount/state.salary:0;
+    const len=Math.max(0,frac*circumference-7);
+    const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx','100');circle.setAttribute('cy','100');circle.setAttribute('r','78');
+    circle.setAttribute('stroke',color);
+    circle.setAttribute('stroke-dasharray',`${len} ${circumference-len}`);
+    circle.setAttribute('stroke-dashoffset',String(-offset));
+    const activate=()=>{donut.classList.add('hasHover');donut.querySelectorAll('circle').forEach(c=>c.classList.remove('active'));circle.classList.add('active');setCenter(name,amount,`${Math.round(frac*100)}% dello stipendio`)};
+    circle.addEventListener('mouseenter',activate);
+    circle.addEventListener('click',activate);
+    circle.addEventListener('touchstart',activate,{passive:true});
+    donut.appendChild(circle);
+    offset+=frac*circumference;
   });
+  $('donutWrap').onmouseleave=()=>{donut.classList.remove('hasHover');donut.querySelectorAll('circle').forEach(c=>c.classList.remove('active'));resetCenter()};
+  resetCenter();
   const transfers=[`Sposta ${eur.format(invest)} su ${state.accountInvest}`,`Sposta ${eur.format(emergency)} su ${state.accountEmergency}`,`Lascia ${eur.format(fun)} su ${state.accountFun}`];
   $('transferList').innerHTML='';
   transfers.forEach((label,index)=>{
