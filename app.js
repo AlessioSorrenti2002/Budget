@@ -53,6 +53,11 @@ function render(){
   const goalTarget = primary * 3;
   const saved = value('goalSaved');
   const pct = goalTarget ? Math.min(100, saved/goalTarget*100) : 0;
+  $('safeSpendHero').textContent = money(fun);
+  $('fixedControlHero').textContent = money(primary);
+  $('remainingHero').textContent = money(remaining);
+  $('savingRateHero').textContent = Math.round(savingRate) + '%';
+  $('saveFirstMessage').textContent = 'Risparmio già separato: ' + money(saved) + '. Prima metti via, poi spendi senza sensi di colpa.';
   $('goalBar').style.width = pct + '%';
   $('goalText').textContent = `${$('goalName').value}: ${euro(saved)} su ${euro(goalTarget)} (${Math.round(pct)}%). Con ${euro(emergency)} al mese arrivi in circa ${emergency ? Math.ceil(Math.max(goalTarget-saved,0)/emergency) : '—'} stipendi.`;
   localStorage.setItem('reverse-budgeting', JSON.stringify({salary,day,investPct,emergencyPct,saved,goal:$('goalName').value}));

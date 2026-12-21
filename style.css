@@ -51,3 +51,11 @@ body.dark .section.fun strong{color:#7ee2a8}
 body.dark .primaryRow input{background:#07130d;color:#f4fff7;border-color:#24543a}
 body.dark .removePrimary{background:#0d2116;color:#fda4af;border-color:#7f1d1d}
 @media(max-width:560px){.primaryRow{grid-template-columns:minmax(110px,1fr) 96px 40px}}
+
+.psychologyHero{text-align:center;border:2px solid var(--green);background:linear-gradient(180deg,var(--card),var(--green-soft))}
+.psychologyHero .big{color:var(--green-dark)}
+.miniGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px;text-align:left}
+.miniGrid div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.miniGrid span{color:var(--muted);font-size:.9rem}
+.miniGrid strong{font-size:1.15rem}
+@media(max-width:640px){.miniGrid{grid-template-columns:1fr}}
