@@ -11,82 +11,93 @@
 <body>
 <main class="app">
   <header>
-    <div>
-      <p class="eyebrow">Reverse budgeting</p>
-      <h1>Prima paga te stesso</h1>
-    </div>
+    <div><p class="eyebrow">Reverse budgeting</p><h1>Prima paga te stesso</h1></div>
     <button id="themeToggle" type="button">☾ Scuro</button>
   </header>
+  <nav class="tabs" aria-label="Sezioni">
+    <button data-view="dashboard" class="active">Dashboard</button>
+    <button data-view="salary">Stipendio</button>
+    <button data-view="transfers">Movimenti</button>
+    <button data-view="goal">Obiettivo</button>
+  </nav>
 
-  <section class="card hero fade">
-    <p class="eyebrow">Il giorno dello stipendio, prima paga te stesso</p>
-    <div class="big" id="heroSave">489 €</div>
-    <p id="heroDetail">Investimento 293 € · Conto emergenza 195 € · 24% dello stipendio</p>
-    <h2>Poi spendi tranquillo: <span id="heroFun">489 €</span> di svaghi</h2>
-    <p id="heroWeekly">≈ 110 € a settimana, senza sensi di colpa.</p>
-    <button type="button" id="goTransfers">Fai i 3 movimenti ↓</button>
+  <section class="view" id="view-dashboard">
+    <section class="card hero fade">
+      <p class="eyebrow">Prima paga te stesso</p>
+      <div class="big" id="heroSave">489 €</div>
+      <p id="heroDetail"></p>
+      <h2>Svaghi <span id="heroFun">489 €</span> · <span id="heroWeekly">≈110 €/settimana</span></h2>
+      <button type="button" data-go="transfers">Fai i 3 movimenti ↓</button>
+    </section>
+    <section class="dashboardGrid">
+      <button class="dashCard" data-go="salary"><span>Spese primarie</span><strong id="dashPrimary"></strong><small id="dashPrimarySub"></small></button>
+      <button class="dashCard" data-go="salary"><span>Svaghi</span><strong id="dashFun"></strong><small id="dashFunSub"></small></button>
+      <button class="dashCard" data-go="salary"><span>Risparmi / Investimento</span><strong id="dashInvest"></strong><small id="dashInvestSub"></small></button>
+      <button class="dashCard" data-go="goal"><span>Conto emergenza</span><strong id="dashEmergency"></strong><small id="dashEmergencySub"></small></button>
+      <button class="dashCard" data-go="salary"><span>Tasso di risparmio</span><strong id="dashRate"></strong><small>del stipendio</small></button>
+      <button class="dashCard" data-go="salary"><span>Stipendio</span><strong id="dashSalary"></strong><small id="dashSalarySub"></small></button>
+    </section>
   </section>
 
-  <section class="card fade">
-    <h2>1 · Lo stipendio</h2>
-    <div class="grid">
-      <label>Stipendio netto (€)<input id="salary" type="number" value="2000"></label>
-      <label>Giorno di accredito<input id="payday" type="number" min="1" max="28" value="16"></label>
-    </div>
-    <p class="note" id="periodText">Periodo: 16 dic – 15 gen · 31 giorni</p>
+  <section class="view hidden" id="view-salary">
+    <section class="card fade">
+      <h2>1. Lo stipendio</h2>
+      <div class="grid">
+        <label>Quanto ricevi (€)<input id="salary" type="number" value="2000"></label>
+        <label>Giorno di accredito<input id="payday" type="number" min="1" max="28" value="16"></label>
+      </div>
+      <p class="note" id="periodText"></p>
+      <div class="allocationWrap">
+        <div class="allocation" id="allocationBar" aria-label="Ripartizione stipendio"></div>
+        <div class="tooltip hidden" id="allocationTooltip"></div>
+      </div>
+    </section>
+    <section class="card fade">
+      <h2>2. Le quattro sezioni</h2>
+      <div class="sections">
+        <article class="section inv">
+          <h3>● Investimento</h3><strong id="amountInvest"></strong><div class="pct" id="pctInvestLabel"></div>
+          <div class="sliderRow"><button type="button" data-step="invest:-1">−</button><input id="pctInvest" type="range" min="0" max="100" step="1" value="30"><button type="button" data-step="invest:1">+</button></div>
+          <label>Conto di destinazione<input id="accountInvest" value="Conto risparmio"></label>
+        </article>
+        <article class="section emg">
+          <h3>● Conto emergenza</h3><strong id="amountEmergency"></strong><div class="pct" id="pctEmergencyLabel"></div>
+          <div class="sliderRow"><button type="button" data-step="emergency:-1">−</button><input id="pctEmergency" type="range" min="0" max="100" step="1" value="20"><button type="button" data-step="emergency:1">+</button></div>
+          <label>Conto di destinazione<input id="accountEmergency" value="Fondo emergenza"></label>
+        </article>
+        <article class="section fun">
+          <h3>● Svaghi</h3><strong id="amountFun"></strong><div class="pct" id="pctFunLabel"></div>
+          <div class="sliderRow"><button type="button" data-step="fun:-1">−</button><input id="pctFun" type="range" min="0" max="100" step="1" value="50"><button type="button" data-step="fun:1">+</button></div>
+          <label>Conto di destinazione<input id="accountFun" value="Conto svaghi"></label>
+        </article>
+        <article class="section primary">
+          <h3>● Beni primari</h3><strong id="amountPrimary"></strong>
+          <div id="primaryList"></div>
+          <div class="chips" id="primaryChips"></div>
+          <button type="button" id="addPrimary">+ Aggiungi spesa fissa</button>
+          <p class="note" id="primaryAnalysis"></p>
+        </article>
+      </div>
+      <p class="note" id="remainingText"></p>
+    </section>
   </section>
 
-  <section class="card fade">
-    <h2>2 · Le quattro sezioni</h2>
-    <div class="sections">
-      <article class="section inv">
-        <h3>Investimento</h3>
-        <label>Percentuale del restante<input id="pctInvest" type="range" min="0" max="100" value="30"></label>
-        <strong id="amountInvest">293 € · 30%</strong>
-        <label>Conto<input id="accountInvest" value="PAC"></label>
-      </article>
-      <article class="section emg">
-        <h3>Conto emergenza</h3>
-        <label>Percentuale del restante<input id="pctEmergency" type="range" min="0" max="100" value="20"></label>
-        <strong id="amountEmergency">195 € · 20%</strong>
-        <label>Conto<input id="accountEmergency" value="Fondo emergenza"></label>
-      </article>
-      <article class="section fun">
-        <h3>Svaghi</h3>
-        <p>Percentuale automatica del restante</p>
-        <strong id="amountFun">489 € · 50%</strong>
-        <label>Conto<input id="accountFun" value="Conto svaghi"></label>
-      </article>
-      <article class="section primary">
-        <h3>Beni primari</h3>
-        <div id="primaryList"></div>
-        <div class="chips" id="primaryChips"></div>
-        <button type="button" id="addPrimary">+ Aggiungi spesa fissa</button>
-        <strong id="amountPrimary">1.023 €</strong>
-        <p class="note" id="primaryAnalysis"></p>
-      </article>
-    </div>
-    <p class="note" id="remainingText"></p>
+  <section class="view hidden" id="view-transfers">
+    <section class="card fade"><h2>Movimenti</h2><p class="note" id="transferProgress"></p><div id="transferList"></div></section>
   </section>
 
-  <section class="card fade" id="transfers">
-    <h2>3 · I movimenti da fare</h2>
-    <p class="note" id="transferProgress">0/3 fatti</p>
-    <div id="transferList"></div>
-  </section>
-
-  <section class="card fade">
-    <h2>4 · L'obiettivo e il check</h2>
-    <div class="grid">
-      <label>Obiettivo<input id="goalName" value="Emergenza"></label>
-      <label>Target (€)<input id="goalTarget" type="number" value="3070"></label>
-      <label>Già risparmiato (€)<input id="goalSaved" type="number" value="438"></label>
-      <label>Check settimanale: saldo svaghi (€)<input id="checkin" type="number" placeholder="Es. 320"></label>
-    </div>
-    <div class="bar"><div id="goalBar"></div></div>
-    <p id="goalText"></p>
-    <p class="note" id="projectionText"></p>
-    <p class="note">Si salva tutto automaticamente.</p>
+  <section class="view hidden" id="view-goal">
+    <section class="card fade">
+      <h2>Obiettivo</h2>
+      <div class="grid">
+        <label>Obiettivo<input id="goalName" value="Emergenza"></label>
+        <label>Target (€)<input id="goalTarget" type="number" value="3070"></label>
+        <label>Già risparmiato (€)<input id="goalSaved" type="number" value="438"></label>
+        <label>Check settimanale: saldo svaghi (€)<input id="checkin" type="number" placeholder="Es. 320"></label>
+      </div>
+      <div class="bar"><div id="goalBar"></div></div>
+      <p id="goalText"></p><p class="note" id="projectionText"></p>
+    </section>
   </section>
 </main>
 <script src="app.js"></script>
