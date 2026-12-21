@@ -59,3 +59,12 @@ function render(){
 }
 document.querySelectorAll('input').forEach(input=>input.addEventListener('input',render));
 render();
+
+const themeToggle = $('themeToggle');
+function setTheme(theme){
+  document.body.classList.toggle('dark', theme === 'dark');
+  themeToggle.textContent = theme === 'dark' ? '☀️ Chiaro' : '🌙 Scuro';
+  localStorage.setItem('reverse-budgeting-theme', theme);
+}
+setTheme(localStorage.getItem('reverse-budgeting-theme') || 'light');
+themeToggle.addEventListener('click',()=>setTheme(document.body.classList.contains('dark') ? 'light' : 'dark'));
