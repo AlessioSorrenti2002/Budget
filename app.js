@@ -1170,6 +1170,23 @@ function sectorPath(a0, a1) {
     + ' Q ' + pt(polar(rOut, s0)) + ' ' + pt(polar(rOut, s0 + doA))
     + ' Z';
 }
+function donutCenterHtml(slices) {
+  const s = t();
+  const sel = slices.find((x) => x.key === ui.donutSel) || null;
+  if (sel) {
+    const pctSalary = state.salary ? Math.round(sel.value / state.salary * 100) : 0;
+    return '<span class="donut-center-label"><span class="dot" style="background:' + sel.color
+      + '"></span>' + esc(sel.label) + '</span>'
+      + '<span class="donut-center-value num" style="color:' + sel.color + '">' + eur(sel.value) + '</span>'
+      + '<span class="donut-center-sub num">' + pctSalary + '% ' + s.delloStipendio + '</span>';
+  }
+  const sub = state.salaryDate
+    ? 'ricevuto il ' + fmtDay(parseISODate(state.salaryDate))
+    : 'accredito il ' + state.payday;
+  return '<span class="donut-center-label">' + esc(s.stipendio) + '</span>'
+    + '<span class="donut-center-value num">' + eur(state.salary) + '</span>'
+    + '<span class="donut-center-sub">' + esc(sub) + '</span>';
+}
 function donutHtml(c) {
   const s = t();
   const slices = donutSlices(c);
@@ -1189,24 +1206,10 @@ function donutHtml(c) {
       + 'aria-label="' + esc(x.label + ': ' + eur(x.value) + ', ' + pctSalary + '% ' + s.delloStipendio) + '"/>';
   }).join('');
   const sel = slices.find((x) => x.key === ui.donutSel) || null;
-  let center;
-  if (sel) {
-    const pctSalary = state.salary ? Math.round(sel.value / state.salary * 100) : 0;
-    center = '<span class="donut-center-label"><span class="dot" style="background:' + sel.color
-      + '"></span>' + esc(sel.label) + '</span>'
-      + '<span class="donut-center-value num" style="color:' + sel.color + '">' + eur(sel.value) + '</span>'
-      + '<span class="donut-center-sub num">' + pctSalary + '% ' + s.delloStipendio + '</span>';
-  } else {
-    const sub = state.salaryDate
-      ? 'ricevuto il ' + fmtDay(parseISODate(state.salaryDate))
-      : 'accredito il ' + state.payday;
-    center = '<span class="donut-center-label">' + esc(s.stipendio) + '</span>'
-      + '<span class="donut-center-value num">' + eur(state.salary) + '</span>'
-      + '<span class="donut-center-sub">' + esc(sub) + '</span>';
-  }
+  const center = donutCenterHtml(slices);
   return '<div class="donut-wrap" data-donut-wrap>'
     + '<svg viewBox="0 0 200 200" role="group" aria-label="' + esc(s.stipendio) + '">' + paths + '</svg>'
-    + '<div class="donut-center"><div class="donut-center-inner" key="'
+    + '<div class="donut-center"><div class="donut-center-inner donut-center-anim" key="'
     + esc(sel ? sel.key : 'stipendio') + '">' + center + '</div></div></div>';
 }
 
@@ -1608,6 +1611,7 @@ function updateBucketDom() {
       angle += span;
     });
   }
+  updateDonutDom();
 }
 function setPctLive(key, val) {
   state.pct = adjustPct(state.pct, key, val);
@@ -1671,10 +1675,43 @@ function bindSliders() {
 /* ------------------------------------------------------------------ */
 /* Donut: selezione con puntatore, hover, focus, click                 */
 /* ------------------------------------------------------------------ */
+function updateDonutDom() {
+  // Hover/touch/focus donut: aggiorna SOLO fette e centro, in-place.
+  // Mai render(): ricreerebbe .fade-page e farebbe ripartire la
+  // transizione di tutta la pagina (bug segnalato da Alessio).
+  const wrap = document.querySelector('[data-donut-wrap]');
+  if (!wrap) return;
+  const slices = donutSlices(calc(state));
+  const byKey = {};
+  slices.forEach((x) => { byKey[x.key] = x; });
+  wrap.querySelectorAll('.donut-slice').forEach((path) => {
+    const key = path.dataset.donut;
+    const isSel = ui.donutSel === key;
+    path.style.filter = ui.donutSel
+      ? (isSel ? 'saturate(1.45) brightness(1.05)' : 'saturate(.25)')
+      : '';
+    path.style.opacity = ui.donutSel && !isSel ? '.45' : '';
+    const x = byKey[key];
+    if (x) {
+      const pctSalary = state.salary ? Math.round(x.value / state.salary * 100) : 0;
+      path.setAttribute('aria-label',
+        x.label + ': ' + eur(x.value) + ', ' + pctSalary + '% ' + t().delloStipendio);
+    }
+  });
+  const inner = wrap.querySelector('.donut-center-inner');
+  if (inner) {
+    inner.innerHTML = donutCenterHtml(slices);
+    inner.setAttribute('key', ui.donutSel || 'stipendio');
+    // Riavvia solo la piccola animazione del centro, non della pagina.
+    inner.classList.remove('donut-center-anim');
+    void inner.offsetWidth;
+    inner.classList.add('donut-center-anim');
+  }
+}
 function setDonutSel(key) {
   if (ui.donutSel === key) return;
   ui.donutSel = key;
-  render();
+  updateDonutDom();
 }
 function donutPointer(e) {
   const wrap = e.target.closest ? e.target.closest('[data-donut-wrap]') : null;
