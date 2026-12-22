@@ -48,7 +48,7 @@ interface ObDraft {
   step: number; profile: Profile | null; amount: string; salaryDate: string;
   expenses: ObExpense[]; addName: string; addAmount: string;
   goalName: string; goalTarget: string; goalDate: string; goalSaved: string;
-  saveShare: number; pacRatio: number; error: string;
+  saveShare: number; shareTouched: boolean; pacRatio: number; error: string;
 }
 interface ObDerived {
   obAmount: number; obFixed: number; obRest: number; pacPct: number;
@@ -64,7 +64,7 @@ interface UiState {
   addFixed: { name: string; amount: string }; addFixedError: string;
   settingsConfirm: string | null; donutSel: string | null;
   rawFocus: { fid: string; value: string } | null;
-  autofocus: boolean; focusFid: string | null;
+  autofocus: boolean; focusFid: string | null; noFocusRestore: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -181,7 +181,126 @@ function cloneDefault(): BudgetState {
   return JSON.parse(JSON.stringify(DEFAULT_STATE));
 }
 
+function finiteNum(v: unknown, fallback?: number | null): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : (fallback || 0);
+}
+function validISODate(s: unknown): s is string {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const p = s.split('-').map(Number);
+  const d = new Date(p[0], p[1] - 1, p[2]);
+  return d.getFullYear() === p[0] && d.getMonth() === p[1] - 1 && d.getDate() === p[2];
+}
+function validGoalMonth(s: unknown): s is string {
+  return typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+}
+function uniqueId(prefix: string, used: Record<string, boolean>): string {
+  let id = prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  while (used[id]) id += 'x';
+  used[id] = true;
+  return id;
+}
+function sanitizeState(s: any): BudgetState {
+  const d = cloneDefault();
+  if (!s || typeof s !== 'object' || Array.isArray(s)) s = {};
+  s.salary = clamp(finiteNum(s.salary, d.salary), 0, 1000000);
+  s.payday = clamp(Math.round(finiteNum(s.payday, 16)) || 16, 1, 31);
+  s.salaryDate = validISODate(s.salaryDate) ? s.salaryDate : null;
+  if (s.salaryDate) s.payday = Number(s.salaryDate.slice(8, 10));
+  s.onboarded = s.onboarded === true;
+  s.profile = ['single', 'coppia', 'famiglia'].includes(s.profile) ? s.profile : null;
+  s.flowVersion = clamp(Math.round(finiteNum(s.flowVersion, 0)), 0, 4);
+  s.lang = ['it', 'de', 'en'].includes(s.lang) ? s.lang : 'it';
+  // Percentuali: intere, 0-100, somma sempre 100.
+  const rawPct = (s.pct && typeof s.pct === 'object') ? s.pct : {};
+  let pct = {
+    fun: clamp(Math.round(finiteNum(rawPct.fun, 40)), 0, 100),
+    pac: clamp(Math.round(finiteNum(rawPct.pac, 24)), 0, 100),
+    emergency: clamp(Math.round(finiteNum(rawPct.emergency, 36)), 0, 100),
+  };
+  const pctSum = pct.fun + pct.pac + pct.emergency;
+  if (pctSum === 0) pct = { fun: 40, pac: 24, emergency: 36 };
+  else if (pctSum !== 100) {
+    const scaled = ['fun', 'pac', 'emergency'].map((k) => pct[k] / pctSum * 100);
+    pct = { fun: Math.floor(scaled[0]), pac: Math.floor(scaled[1]), emergency: Math.floor(scaled[2]) };
+    let left = 100 - pct.fun - pct.pac - pct.emergency;
+    const order = [0, 1, 2].sort((a, b) => (scaled[b] % 1) - (scaled[a] % 1));
+    const keys = ['fun', 'pac', 'emergency'];
+    for (let i = 0; left > 0; i += 1, left -= 1) pct[keys[order[i % 3]]] += 1;
+  }
+  s.pct = pct;
+  const usedMand: Record<string, boolean> = {};
+  s.mandatory = (Array.isArray(s.mandatory) ? s.mandatory : d.mandatory)
+    .filter((m) => m && typeof m === 'object')
+    .map((m) => {
+      let id = typeof m.id === 'string' && m.id ? m.id : uniqueId('m-', usedMand);
+      if (usedMand[id]) id = uniqueId('m-', usedMand); else usedMand[id] = true;
+      return {
+        id,
+        label: String(m.label == null ? 'Spesa' : m.label).slice(0, 60),
+        amount: clamp(finiteNum(m.amount, 0), 0, 1000000),
+      };
+    });
+  const usedGoal: Record<string, boolean> = {};
+  s.goals = (Array.isArray(s.goals) ? s.goals : [])
+    .filter((g) => g && typeof g === 'object')
+    .slice(0, 12)
+    .map((g) => {
+      let id = typeof g.id === 'string' && g.id ? g.id : uniqueId('g-', usedGoal);
+      if (usedGoal[id]) id = uniqueId('g-', usedGoal); else usedGoal[id] = true;
+      return {
+        id,
+        name: String(g.name == null ? '' : g.name).slice(0, 80),
+        target: clamp(finiteNum(g.target, 0), 0, 10000000),
+        saved: clamp(finiteNum(g.saved, 0), 0, 10000000),
+        date: validGoalMonth(g.date) ? g.date : null,
+        createdAt: finiteNum(g.createdAt, 0),
+      };
+    });
+  const seenCycle: Record<string, boolean> = {};
+  s.cycles = (Array.isArray(s.cycles) ? s.cycles : [])
+    .filter((c) => c && typeof c === 'object' && validISODate(c.key) && !seenCycle[c.key] && (seenCycle[c.key] = true))
+    .slice(0, 60)
+    .map((c) => ({
+      key: c.key,
+      salary: clamp(finiteNum(c.salary, 0), 0, 1000000),
+      fixed: clamp(finiteNum(c.fixed, 0), 0, 1000000),
+      saved: clamp(finiteNum(c.saved, 0), 0, 10000000),
+      fun: clamp(finiteNum(c.fun, 0), 0, 1000000),
+      bonifico: c.bonifico === true,
+      skipped: c.skipped === true && c.bonifico !== true,
+    }));
+  s.cycleAdjust = (s.cycleAdjust && typeof s.cycleAdjust === 'object'
+    && validISODate(s.cycleAdjust.period) && finiteNum(s.cycleAdjust.amount, 0) > 0)
+    ? { period: s.cycleAdjust.period, amount: clamp(finiteNum(s.cycleAdjust.amount, 0), 0, 1000000) }
+    : null;
+  const acc = (s.accounts && typeof s.accounts === 'object') ? s.accounts : {};
+  s.accounts = {
+    fun: String(acc.fun == null ? d.accounts.fun : acc.fun).slice(0, 60),
+    pac: String(acc.pac == null ? d.accounts.pac : acc.pac).slice(0, 60),
+    emergency: String(acc.emergency == null ? d.accounts.emergency : acc.emergency).slice(0, 60),
+  };
+  const td = (s.transfersDone && typeof s.transfersDone === 'object') ? s.transfersDone : {};
+  s.transfersDone = { fun: td.fun === true, pac: td.pac === true, emergency: td.emergency === true };
+  s.transfersPeriod = typeof s.transfersPeriod === 'string' ? s.transfersPeriod : '';
+  const ci = (s.checkin && typeof s.checkin === 'object') ? s.checkin : {};
+  s.checkin = {
+    balance: ci.balance == null ? null : finiteNum(ci.balance, 0),
+    date: validISODate(ci.date) ? ci.date : null,
+  };
+  s.goalSort = 'scadenza';
+  const oldGoal = (s.goal && typeof s.goal === 'object') ? s.goal : {};
+  s.goal = {
+    name: String(oldGoal.name == null ? '' : oldGoal.name).slice(0, 80),
+    target: clamp(finiteNum(oldGoal.target, 0), 0, 10000000),
+    saved: clamp(finiteNum(oldGoal.saved, 0), 0, 10000000),
+    date: validGoalMonth(oldGoal.date) ? oldGoal.date : null,
+  };
+  return s;
+}
+
 function migrate(s: BudgetState): BudgetState {
+  s = sanitizeState(s);
   // Obiettivo singolo vecchio → lista obiettivi.
   if ((!s.goals || s.goals.length === 0) && s.goal && s.goal.name && s.goal.target > 0) {
     s.goals = [{
@@ -193,7 +312,13 @@ function migrate(s: BudgetState): BudgetState {
   }
   if (!Array.isArray(s.goals)) s.goals = [];
   const valid = s.goals.some((g) => g.id === s.primaryGoalId);
-  if (!valid) s.primaryGoalId = s.goals.length ? s.goals[0].id : null;
+  if (!valid) {
+    const nearest = s.goals.slice().sort((a, b) => {
+      const da = a.date || '9999-99'; const db = b.date || '9999-99';
+      return da < db ? -1 : da > db ? 1 : 0;
+    })[0];
+    s.primaryGoalId = nearest ? nearest.id : null;
+  }
   syncGoalMirror(s);
   return s;
 }
@@ -208,19 +333,8 @@ function syncGoalMirror(s: BudgetState): void {
 function loadState(): BudgetState {
   let parsed: any = null;
   try { parsed = JSON.parse(localStorage.getItem('easybudget-state') || 'null'); } catch (e) { parsed = null; }
-  const base = cloneDefault();
-  if (!parsed || typeof parsed !== 'object') return migrate(base);
-  const s: BudgetState = Object.assign(base, parsed);
-  s.pct = Object.assign({ fun: 40, pac: 24, emergency: 36 }, parsed.pct || {});
-  s.accounts = Object.assign(
-    { fun: 'Conto svaghi', pac: 'PAC', emergency: 'Fondo emergenza' }, parsed.accounts || {});
-  s.goal = Object.assign({ name: '', target: 0, saved: 0, date: null }, parsed.goal || {});
-  s.checkin = Object.assign({ balance: null, date: null }, parsed.checkin || {});
-  s.transfersDone = Object.assign(
-    { fun: false, pac: false, emergency: false }, parsed.transfersDone || {});
-  if (!Array.isArray(s.mandatory)) s.mandatory = cloneDefault().mandatory;
-  if (!Array.isArray(s.cycles)) s.cycles = [];
-  return migrate(s);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return migrate(cloneDefault());
+  return migrate(Object.assign(cloneDefault(), parsed));
 }
 
 let state: BudgetState = loadState();
@@ -263,32 +377,44 @@ function locale(): string { return LOCALES[state.lang] || 'it-IT'; }
 function eur(n: number): string {
   return new Intl.NumberFormat(locale(), {
     style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
-  }).format(Math.round(n || 0));
+  }).format(Math.round(Number.isFinite(Number(n)) ? Number(n) : 0));
 }
 function fmtDay(d: Date): string {
+  if (!d || Number.isNaN(d.getTime())) return '';
   return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(d);
 }
 function fmtMonth(d: Date): string {
+  if (!d || Number.isNaN(d.getTime())) return '';
   return new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(d);
 }
 function fmtMonthYear(ym: string): string {
   // 'YYYY-MM' → mese lungo + anno
+  if (!validGoalMonth(ym)) return '';
   const parts = String(ym).split('-');
   return fmtMonth(new Date(Number(parts[0]), Number(parts[1]) - 1, 1));
 }
 
 function onlyAmount(v: string): string { return String(v).replace(/[^0-9.,]/g, ''); }
 function parseAmount(v: unknown): number {
-  let s = String(v == null ? '' : v).replace(/[\s€]/g, '');
-  if (!s) return 0;
+  let s = String(v == null ? '' : v).replace(/[\s€]/g, '').replace(/[^0-9.,]/g, '');
+  if (!s || !/\d/.test(s)) return 0;
   if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
     // punto = migliaia, virgola = decimali
     s = s.replace(/\./g, '').replace(',', '.');
+  } else if (s.includes(',') && s.includes('.')) {
+    // Ultimo separatore = decimali, gli altri sono migliaia.
+    const dec = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+    s = s.slice(0, dec).replace(/[.,]/g, '') + '.' + s.slice(dec + 1).replace(/[.,]/g, '');
+  } else if ((s.match(/,/g) || []).length > 1) {
+    const dec = s.lastIndexOf(',');
+    s = s.slice(0, dec).replace(/,/g, '') + '.' + s.slice(dec + 1);
   } else {
     s = s.replace(',', '.');
+    const parts = s.split('.');
+    if (parts.length > 2) s = parts.slice(0, -1).join('') + '.' + parts[parts.length - 1];
   }
   const n = parseFloat(s);
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
 }
 
 function startOfDay(d: Date): Date { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
@@ -299,8 +425,9 @@ function isoDate(d: Date): string {
 }
 function todayISO(): string { return isoDate(new Date()); }
 function parseISODate(s: string): Date {
+  if (!validISODate(s)) return new Date(NaN);
   const p = String(s).split('-').map(Number);
-  return new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
+  return new Date(p[0], p[1] - 1, p[2]);
 }
 function addMonthsClamp(d: Date, n: number, anchorDay?: number): Date {
   const y = d.getFullYear();
@@ -351,7 +478,7 @@ function calc(s: BudgetState): Calc {
   const period = periodOf(s);
   let adjust = 0;
   if (s.cycleAdjust && s.cycleAdjust.period === period.key) {
-    adjust = Math.min(Number(s.cycleAdjust.amount) || 0, savedMonthly + amounts.fun);
+    adjust = clamp(Number(s.cycleAdjust.amount) || 0, 0, savedMonthly + amounts.fun);
   }
   const savedEff = Math.max(0, savedMonthly - adjust);
   const funEff = adjust > savedMonthly
@@ -419,7 +546,10 @@ function primaryGoal(s: BudgetState): Goal | null {
 }
 function doBonifico(custom: number | null): void {
   const c = calc(state);
-  const amount = Math.round(custom != null ? custom : c.savedEff);
+  const entry = currentEntry(state, c.period);
+  if (entry && entry.bonifico) return; // doppio tocco: accredita una volta sola
+  const amount = Math.round(clamp(custom != null ? custom : c.savedEff, 0, c.savedEff));
+  if (!(amount > 0)) return;
   upsertCycle(state, c.period, c, { bonifico: true, skipped: false, saved: amount });
   const p = primaryGoal(state);
   if (p) p.saved = (Number(p.saved) || 0) + amount;
@@ -438,6 +568,8 @@ function undoBonifico(): void {
 }
 function skipCycle(): void {
   const c = calc(state);
+  const entry = currentEntry(state, c.period);
+  if (entry && entry.bonifico) return;
   upsertCycle(state, c.period, c, { bonifico: false, skipped: true, saved: 0 });
   save(); render();
 }
@@ -497,6 +629,7 @@ const ui: UiState = {
   rawFocus: null,         // {fid, value}: testo grezzo del campo in modifica
   autofocus: false,
   focusFid: null,
+  noFocusRestore: false,
 };
 
 const PROFILES: { id: Profile; label: string; sub: string }[] = [
@@ -517,6 +650,7 @@ function moneyVal(fid: string, n: number): string {
 }
 
 function render(): void {
+  const noFocusRestore = ui.noFocusRestore; ui.noFocusRestore = false;
   const app = document.getElementById('app') as HTMLElement;
   const active = document.activeElement as HTMLInputElement | null;
   let fid: string | null = null; let selStart: number | null = null; let selEnd: number | null = null;
@@ -538,7 +672,7 @@ function render(): void {
     ui.focusFid = null;
     if (target) { target.focus(); try { target.select(); } catch (e) { /* date */ } return; }
   }
-  if (fid) {
+  if (fid && !noFocusRestore) {
     const el = app.querySelector('[data-fid="' + fid + '"]') as HTMLInputElement | null;
     if (el) {
       el.focus();
@@ -548,7 +682,7 @@ function render(): void {
 }
 
 function themeButton(): string {
-  return '<button type="button" class="theme-pill" data-action="theme">'
+  return '<button type="button" class="theme-pill" data-action="theme" data-fid="theme">'
     + (isDark() ? '☀ Chiaro' : '☾ Scuro') + '</button>';
 }
 function logoHtml(): string {
@@ -573,7 +707,7 @@ function mainHtml(): string {
     + logoHtml() + themeButton() + '</header>'
     + '<nav class="nav" aria-label="Sezioni">'
     + views.map(([v, label]) =>
-      '<button type="button" data-action="view" data-view="' + v + '"'
+      '<button type="button" data-action="view" data-view="' + v + '" data-fid="view-' + v + '"'
       + (ui.view === v ? ' class="active" aria-current="page"' : '') + '>'
       + esc(label) + '</button>').join('')
     + '</nav>'
@@ -641,6 +775,7 @@ function initOb(): void {
     goalDate: p && p.date ? p.date : '',
     goalSaved: p && p.saved ? String(p.saved) : (state.goal.saved ? String(state.goal.saved) : ''),
     saveShare,
+    shareTouched: false,
     pacRatio: denom ? state.pct.pac / denom : 0.4,
     error: '',
   };
@@ -798,7 +933,7 @@ function onboardingHtml(): string {
       + '<div class="slider-row mt16" style="color:var(--accent)">'
       + '<button type="button" class="slider-btn40" data-action="ob-share-step" data-delta="-1" aria-label="Meno">−</button>'
       + '<input type="range" min="0" max="100" step="1" value="' + ob.saveShare + '" '
-      + 'data-slider="ob-share" aria-label="Quanto risparmiare, percentuale del resto">'
+      + 'data-slider="ob-share" data-fid="slider-ob-share" aria-label="Quanto risparmiare, percentuale del resto">'
       + '<button type="button" class="slider-btn40" data-action="ob-share-step" data-delta="1" aria-label="Più">+</button>'
       + '</div>'
       + '<div class="mt24 grid2">'
@@ -925,7 +1060,9 @@ function dashboardHtml(): string {
     if (others > 0) {
       line += ' · +' + others + (others === 1 ? ' altro obiettivo' : ' altri obiettivi');
     }
-    if (remaining > 0) {
+    if (!(p.target > 0)) {
+      line += ' · scrivi quanto ti serve';
+    } else if (remaining > 0) {
       line += ' · mancano <span class="num">' + eur(remaining) + '</span>';
       const paydays = paydaysFor(remaining, c.savedEff);
       if (paydays != null) {
@@ -1145,7 +1282,7 @@ function bucketHtml(key: keyof Pct, label: string, color: string, amount: number
     + '<button type="button" class="slider-btn" data-action="pct-step" data-key="' + key
     + '" data-delta="-1" aria-label="Meno ' + esc(label) + '">−</button>'
     + '<input type="range" min="0" max="100" step="1" value="' + pct + '" '
-    + 'style="--fill:' + pct + '%" data-slider="pct" data-key="' + key + '" '
+    + 'style="--fill:' + pct + '%" data-slider="pct" data-key="' + key + '" data-fid="slider-' + key + '" '
     + 'aria-label="' + esc(label) + ', percentuale del resto">'
     + '<button type="button" class="slider-btn" data-action="pct-step" data-key="' + key
     + '" data-delta="1" aria-label="Più ' + esc(label) + '">+</button>'
@@ -1271,7 +1408,9 @@ function goalDetailHtml(g: Goal, c: Calc): string {
   const remaining = goalRemaining(g);
   const completed = remaining === 0 && g.target > 0;
   let status;
-  if (completed || remaining === 0) {
+  if (!(g.target > 0)) {
+    status = 'Scrivi quanto ti serve';
+  } else if (completed) {
     status = 'Obiettivo raggiunto';
   } else {
     status = 'Mancano ' + eur(remaining);
@@ -1545,6 +1684,7 @@ function bindSliders(): void {
     slider.style.setProperty('--fill', slider.value + '%');
     if (kind === 'ob-share') {
       slider.addEventListener('input', () => {
+        ui.ob.shareTouched = true;
         ui.ob.saveShare = clamp(Math.round(Number(slider.value)), 0, 100);
         updateObSliderDom();
       });
@@ -1607,7 +1747,7 @@ function donutPointer(e: PointerEvent): void {
   const x = (e.clientX - rect.left) / rect.width * 2 - 1;
   const y = (e.clientY - rect.top) / rect.height * 2 - 1;
   const r = Math.sqrt(x * x + y * y);
-  if (r < 0.68 || r > 1.02) { setDonutSel(null); return; }
+  if (r < 0.72 || r > 1.0) { setDonutSel(null); return; }
   let angle = Math.atan2(x, -y);
   if (angle < 0) angle += Math.PI * 2;
   const slices = donutSlices(calc(state));
@@ -1637,6 +1777,7 @@ document.addEventListener('focusout', (e: FocusEvent) => {
   const related = e.relatedTarget as HTMLElement | null;
   if (target.dataset && target.dataset.donut
     && !(related && related.dataset && related.dataset.donut)) {
+    ui.noFocusRestore = true; // Tab via dal donut: non rubare il focus indietro
     setDonutSel(null);
   }
 });
@@ -1683,7 +1824,7 @@ function obNext(): void {
     }
     ob.step = 2; ui.autofocus = true;
   } else if (ob.step === 2) {
-    if (!ob.salaryDate) { ob.error = 'Scegli il giorno di paga.'; render(); return; }
+    if (!validISODate(ob.salaryDate)) { ob.error = 'Scegli il giorno di paga.'; render(); return; }
     if (ob.salaryDate > todayISO()) {
       ob.error = 'La data non può essere nel futuro: quando l\'hai ricevuto davvero?';
       render(); return;
@@ -1698,11 +1839,15 @@ function obNext(): void {
   } else if (ob.step === 4) {
     const name = ob.goalName.trim();
     const target = parseAmount(ob.goalTarget);
+    if (ob.goalDate && (!validGoalMonth(ob.goalDate) || ob.goalDate < todayISO().slice(0, 7))) {
+      ob.error = 'La data dell\'obiettivo non può essere nel passato.';
+      render(); return;
+    }
     if ((name && !(target > 0)) || (!name && target > 0)) {
       ob.error = 'Dai un nome all\'obiettivo e scrivi quanto ti serve, oppure salta.';
       render(); return;
     }
-    if (target > 0 && ob.goalDate && d.obRest > 0) {
+    if (target > 0 && ob.goalDate && d.obRest > 0 && !ob.shareTouched) {
       const now = new Date();
       const parts = ob.goalDate.split('-').map(Number);
       const months = Math.max(1, (parts[0] - now.getFullYear()) * 12
@@ -1735,13 +1880,19 @@ function obFinish(): void {
   state.salary = d.obAmount;
   state.salaryDate = ob.salaryDate || null;
   state.payday = ob.salaryDate ? parseISODate(ob.salaryDate).getDate() : state.payday;
+  const usedSlug: Record<string, boolean> = {};
   state.mandatory = ob.expenses
     .filter((r) => parseAmount(r.amount) > 0)
-    .map((r) => ({
-      id: slugId(r.label),
-      label: r.label,
-      amount: clamp(parseAmount(r.amount), 0, 1000000),
-    }));
+    .map((r) => {
+      let id = slugId(r.label);
+      if (id === 'm-' || usedSlug[id]) id = uniqueId('m-', usedSlug);
+      else usedSlug[id] = true;
+      return {
+        id,
+        label: r.label,
+        amount: clamp(parseAmount(r.amount), 0, 1000000),
+      };
+    });
   const pacPct = Math.round(ob.saveShare * ob.pacRatio);
   state.pct = {
     fun: 100 - ob.saveShare,
@@ -1761,10 +1912,13 @@ function obFinish(): void {
     state.primaryGoalId = main.id;
     syncGoalMirror(state);
   } else {
-    state.goals = others;
-    state.primaryGoalId = others.length ? others[0].id : null;
+    // Saltare/cancellare i campi non cancella un obiettivo già esistente:
+    // si rimuove dalla sezione Obiettivi, con conferma.
+    state.goals = oldPrimary ? [oldPrimary].concat(others) : others;
+    state.primaryGoalId = oldPrimary ? oldPrimary.id
+      : (others.length ? sortedGoals(state)[0].id : null);
     syncGoalMirror(state);
-    if (!others.length) {
+    if (!state.goals.length) {
       state.goal = { name: '', target: 0, saved, date: null };
     }
   }
@@ -1852,7 +2006,7 @@ document.addEventListener('click', (e: MouseEvent) => {
       const wasPrimary = state.primaryGoalId === btn.dataset.id;
       state.goals = state.goals.filter((g) => g.id !== btn.dataset.id);
       if (wasPrimary) {
-        state.primaryGoalId = state.goals.length ? state.goals[0].id : null;
+        state.primaryGoalId = state.goals.length ? sortedGoals(state)[0].id : null;
       }
       if (ui.openGoalId === btn.dataset.id) ui.openGoalId = null;
       ui.confirmRemoveGoalId = null;
@@ -1880,10 +2034,12 @@ document.addEventListener('click', (e: MouseEvent) => {
       render();
       break;
     case 'profile':
+      if (!['single', 'coppia', 'famiglia'].includes(btn.dataset.profile as string)) break;
       state.profile = btn.dataset.profile as Profile;
       save(); render();
       break;
     case 'lang':
+      if (!['it', 'de', 'en'].includes(btn.dataset.lang as string)) break;
       state.lang = btn.dataset.lang as Lang;
       save(); render();
       break;
@@ -1892,7 +2048,7 @@ document.addEventListener('click', (e: MouseEvent) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'reverse-budgeting-dati.json';
+      a.download = 'easybudget-dati.json';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1909,7 +2065,7 @@ document.addEventListener('click', (e: MouseEvent) => {
       save(); render();
       break;
     case 'wipe-confirm': {
-      const lang: Lang = 'it';
+      const lang: Lang = state.lang;
       state = migrate(cloneDefault());
       state.lang = lang;
       ui.view = 'dashboard';
@@ -1958,6 +2114,7 @@ document.addEventListener('click', (e: MouseEvent) => {
       render();
       break;
     case 'ob-share-step':
+      ui.ob.shareTouched = true;
       ui.ob.saveShare = clamp(ui.ob.saveShare + Number(btn.dataset.delta), 0, 100);
       render();
       break;
@@ -1983,14 +2140,28 @@ document.addEventListener('submit', (e: Event) => {
       ui.lessError = 'Scrivi quanto metti da parte questo mese, anche poco va bene.';
       render(); return;
     }
+    const c = calc(state);
+    if (amount > c.savedEff) {
+      ui.lessError = 'Questo mese il piano è ' + eur(c.savedEff)
+        + ': scrivi un importo fino a quello, oppure usa Bonifico fatto.';
+      render(); return;
+    }
     ui.lessOpen = false; ui.lessAmount = ''; ui.lessError = '';
-    doBonifico(Math.min(amount, state.salary));
+    doBonifico(amount);
     return;
   }
 
   if (kind === 'imprevisto') {
     const c = calc(state);
-    const amount = parseAmount(ui.imprevistoAmount);
+    const entry = currentEntry(state, c.period);
+    if (entry && (entry.bonifico || entry.skipped)) {
+      ui.imprevistoError = 'Bonifico già fatto per questo ciclo: annullalo prima, '
+        + 'poi ricalcoliamo il piano.';
+      render(); return;
+    }
+    const amount = parseAmount(ui.imprevistoAmount)
+      + (state.cycleAdjust && state.cycleAdjust.period === c.period.key
+        ? Number(state.cycleAdjust.amount) || 0 : 0);
     const cap = c.savedMonthly + c.amounts.fun;
     if (!(amount > 0)) {
       ui.imprevistoError = 'Scrivi quanto costa l\'imprevisto, in euro.';
@@ -2019,8 +2190,14 @@ document.addEventListener('submit', (e: Event) => {
       ui.addFixedError = 'Scrivi quanto costa ogni mese, es. 550.';
       render(); return;
     }
+    if (state.mandatory.some((m) => m.label.toLowerCase() === name.toLowerCase())) {
+      ui.addFixedError = '"' + name + '" c\'è già nelle tue spese.';
+      render(); return;
+    }
+    const usedFixed: Record<string, boolean> = {};
+    state.mandatory.forEach((m) => { usedFixed[m.id] = true; });
     state.mandatory.push({
-      id: 'm-' + Date.now(), label: name, amount: clamp(amount, 0, 1000000),
+      id: uniqueId('m-', usedFixed), label: name, amount: clamp(amount, 0, 1000000),
     });
     ui.addFixed = { name: '', amount: '' };
     ui.addFixedError = '';
@@ -2039,12 +2216,19 @@ document.addEventListener('submit', (e: Event) => {
       ui.newGoalError = 'Scrivi quanto ti serve, in euro.';
       render(); return;
     }
+    if (ui.newGoal.date && (!validGoalMonth(ui.newGoal.date)
+      || ui.newGoal.date < todayISO().slice(0, 7))) {
+      ui.newGoalError = 'La data dell\'obiettivo non può essere nel passato.';
+      render(); return;
+    }
     if (state.goals.length >= 12) {
       ui.newGoalError = 'Hai già 12 obiettivi: completane o rimuovine uno prima.';
       render(); return;
     }
+    const usedGoals: Record<string, boolean> = {};
+    state.goals.forEach((x) => { usedGoals[x.id] = true; });
     const g = {
-      id: 'g-' + Date.now(),
+      id: uniqueId('g-', usedGoals),
       name,
       target: Math.min(target, 10000000),
       saved: 0,
@@ -2076,6 +2260,7 @@ const NO_RENDER_BINDS: string[] = [
 function handleBind(el: HTMLInputElement): void {
   const bind = el.dataset.bind;
   if (!bind) return;
+  if (bind.startsWith('ob-') && !ui.ob) return;
   let value = el.value;
   if (AMOUNT_BINDS.includes(bind)) {
     value = onlyAmount(value);
@@ -2088,7 +2273,11 @@ function handleBind(el: HTMLInputElement): void {
     /* onboarding */
     case 'ob-amount': ui.ob.amount = value; ui.ob.error = ''; break;
     case 'ob-date': ui.ob.salaryDate = value; ui.ob.error = ''; break;
-    case 'ob-exp': ui.ob.expenses[Number(el.dataset.index)].amount = value; break;
+    case 'ob-exp': {
+      const row = ui.ob.expenses[Number(el.dataset.index)];
+      if (row) row.amount = value;
+      break;
+    }
     case 'ob-add-name': ui.ob.addName = value; break;
     case 'ob-add-amount': ui.ob.addAmount = value; break;
     case 'ob-goal-name': ui.ob.goalName = value; ui.ob.error = ''; break;
@@ -2104,15 +2293,17 @@ function handleBind(el: HTMLInputElement): void {
       save();
       break;
     case 'salary-date':
-      if (value) {
+      if (validISODate(value) && value <= todayISO()) {
         state.salaryDate = value;
         state.payday = parseISODate(value).getDate();
         save();
       }
       break;
     case 'account':
-      state.accounts[el.dataset.key as keyof Pct] = value;
-      save();
+      if (['fun', 'pac', 'emergency'].includes(el.dataset.key as string)) {
+        state.accounts[el.dataset.key as keyof Pct] = value;
+        save();
+      }
       break;
     case 'add-fixed-name': ui.addFixed.name = value; break;
     case 'add-fixed-amount': ui.addFixed.amount = value; break;
@@ -2145,9 +2336,12 @@ function handleBind(el: HTMLInputElement): void {
     case 'goal-date': {
       const g = state.goals.find((x) => x.id === id);
       if (g) {
-        g.date = value ? value.slice(0, 7) : null;
-        syncGoalMirror(state);
-        save();
+        const month = value ? value.slice(0, 7) : null;
+        if (!month || (validGoalMonth(month) && month >= todayISO().slice(0, 7))) {
+          g.date = month;
+          syncGoalMirror(state);
+          save();
+        }
       }
       break;
     }
