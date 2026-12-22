@@ -263,3 +263,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   .card-num,.bucket-num{font-size:30px}
   .donut-wrap{width:min(36vw,230px)}
 }
+
+/* Update interni stessa vista/step: nessuna animazione pagina.
+   Fade/stagger solo con data-animate="1" (cambio vista/onboarding).
+   Esclusa donut-center-anim: micro-animazione solo del centro donut. */
+#app[data-animate="0"] .fade-page,
+#app[data-animate="0"] .fade-page>*,
+#app[data-animate="0"] .stagger>*,
+#app[data-animate="0"] .fade-in,
+#app[data-animate="0"] .view-title,
+#app[data-animate="0"] .completed-overlay{animation:none!important}

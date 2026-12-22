@@ -65,6 +65,7 @@ interface UiState {
   settingsConfirm: string | null; donutSel: string | null;
   rawFocus: { fid: string; value: string } | null;
   autofocus: boolean; focusFid: string | null; noFocusRestore: boolean;
+  lastRenderKey: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -630,6 +631,7 @@ const ui: UiState = {
   autofocus: false,
   focusFid: null,
   noFocusRestore: false,
+  lastRenderKey: null, // vista/step dell'ultimo render: fade solo se cambia
 };
 
 const PROFILES: { id: Profile; label: string; sub: string }[] = [
@@ -658,19 +660,37 @@ function render(): void {
     fid = active.dataset.fid;
     try { selStart = active.selectionStart; selEnd = active.selectionEnd; } catch (e) { /* date/range */ }
   }
+  // Fade/stagger SOLO a cambio vista o step onboarding. Ogni controllo
+  // interno (pulsanti, slider, chip, campi, donut) aggiorna la stessa
+  // vista: render senza animazione, niente flicker/transizione pagina.
+  if (state.flowVersion < 4 && !ui.ob) initOb();
+  const renderKey = state.flowVersion < 4
+    ? 'ob:' + (ui.ob ? ui.ob.step : 0)
+    : 'view:' + ui.view;
+  const animate = ui.lastRenderKey !== renderKey;
+  ui.lastRenderKey = renderKey;
+  const scrollX = window.scrollX || 0;
+  const scrollY = window.scrollY || 0;
   document.documentElement.lang = state.lang || 'it';
+  app.dataset.animate = animate ? '1' : '0';
   app.innerHTML = state.flowVersion < 4 ? onboardingHtml() : mainHtml();
   bindSliders();
+  if (!animate && typeof window.scrollTo === 'function') window.scrollTo(scrollX, scrollY);
   if (ui.autofocus) {
     ui.autofocus = false;
     const el = app.querySelector('[data-autofocus]') as HTMLInputElement | null;
     if (el) { el.focus(); try { el.select(); } catch (e) { /* date */ } }
+    if (!animate && typeof window.scrollTo === 'function') window.scrollTo(scrollX, scrollY);
     return;
   }
   if (ui.focusFid) {
     const target = app.querySelector('[data-fid="' + ui.focusFid + '"]') as HTMLInputElement | null;
     ui.focusFid = null;
-    if (target) { target.focus(); try { target.select(); } catch (e) { /* date */ } return; }
+    if (target) {
+      target.focus(); try { target.select(); } catch (e) { /* date */ }
+      if (!animate && typeof window.scrollTo === 'function') window.scrollTo(scrollX, scrollY);
+      return;
+    }
   }
   if (fid && !noFocusRestore) {
     const el = app.querySelector('[data-fid="' + fid + '"]') as HTMLInputElement | null;
@@ -679,6 +699,7 @@ function render(): void {
       if (selStart != null) { try { el.setSelectionRange(selStart, selEnd); } catch (e) { /* idem */ } }
     }
   }
+  if (!animate && typeof window.scrollTo === 'function') window.scrollTo(scrollX, scrollY);
 }
 
 function themeButton(): string {
@@ -1283,12 +1304,12 @@ function bucketHtml(key: keyof Pct, label: string, color: string, amount: number
     + '<span class="pct-pill num" data-bucket-pct="' + key + '">' + pct + '%</span>'
     + '<div class="slider-row mt12" style="color:' + color + '">'
     + '<button type="button" class="slider-btn" data-action="pct-step" data-key="' + key
-    + '" data-delta="-1" aria-label="Meno ' + esc(label) + '">−</button>'
+    + '" data-delta="-1" data-fid="pct-step-' + key + '-minus" aria-label="Meno ' + esc(label) + '">−</button>'
     + '<input type="range" min="0" max="100" step="1" value="' + pct + '" '
     + 'style="--fill:' + pct + '%" data-slider="pct" data-key="' + key + '" data-fid="slider-' + key + '" '
     + 'aria-label="' + esc(label) + ', percentuale del resto">'
     + '<button type="button" class="slider-btn" data-action="pct-step" data-key="' + key
-    + '" data-delta="1" aria-label="Più ' + esc(label) + '">+</button>'
+    + '" data-delta="1" data-fid="pct-step-' + key + '-plus" aria-label="Più ' + esc(label) + '">+</button>'
     + '</div>'
     + '<div class="bucket-foot"><label class="field-label text-center">Conto di destinazione'
     + '<input class="dest-input" data-fid="account-' + key + '" data-bind="account" data-key="' + key
@@ -1360,7 +1381,7 @@ function stipendioHtml(): string {
     + 'data-fid="add-fixed-amount" data-bind="add-fixed-amount" inputmode="decimal" pattern="[0-9.,]*" '
     + 'maxlength="12" placeholder="550" value="'
     + esc(fieldVal('add-fixed-amount', ui.addFixed.amount)) + '"></label>'
-    + '<button type="submit" class="pill btn-accent px20 py12">+ Aggiungi spesa</button>'
+    + '<button type="submit" class="pill btn-accent px20 py12" data-fid="add-fixed-submit">+ Aggiungi spesa</button>'
     + (ui.addFixedError
       ? '<p class="error wfull" role="alert">' + esc(ui.addFixedError) + '</p>' : '')
     + '</form>'
@@ -1384,7 +1405,7 @@ function stipendioHtml(): string {
           + esc(moneyVal('mand-amount-' + m.id, m.amount)) + '">'
           + '<button type="button" class="surface2 bold dim" '
           + 'style="width:44px;height:44px;border-radius:999px;flex-shrink:0" '
-          + 'data-action="mand-remove" data-id="' + esc(m.id) + '" '
+          + 'data-action="mand-remove" data-id="' + esc(m.id) + '" data-fid="mand-remove-' + esc(m.id) + '" '
           + 'aria-label="Rimuovi ' + esc(m.label) + '">✕</button>'
           + '</div>').join('')
         + '</div>')
@@ -2017,10 +2038,14 @@ document.addEventListener('click', (e: MouseEvent) => {
       ui.focusFid = 'add-fixed-amount';
       render();
       break;
-    case 'mand-remove':
+    case 'mand-remove': {
+      const idx = state.mandatory.findIndex((m) => m.id === btn.dataset.id);
       state.mandatory = state.mandatory.filter((m) => m.id !== btn.dataset.id);
+      const next = state.mandatory[Math.min(Math.max(idx, 0), state.mandatory.length - 1)];
+      ui.focusFid = next ? 'mand-remove-' + next.id : 'add-fixed-name';
       save(); render();
       break;
+    }
     case 'goal-toggle':
       ui.openGoalId = ui.openGoalId === btn.dataset.id ? null : (btn.dataset.id as string);
       ui.confirmRemoveGoalId = null;
@@ -2238,6 +2263,7 @@ document.addEventListener('submit', (e: Event) => {
     });
     ui.addFixed = { name: '', amount: '' };
     ui.addFixedError = '';
+    ui.focusFid = 'add-fixed-name';
     save(); render();
     return;
   }
