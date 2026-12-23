@@ -1,8 +1,10 @@
 'use strict';
 /* EasyBudget — il budget facile.
-   Sorgente TypeScript della versione madre (onboarding 6 step, Dashboard,
-   Stipendio con donut e quattro sezioni, Obiettivi, Impostazioni,
-   Nella vita succede, Bonifico fatto, lingua Italiano/Deutsch/English, tema).
+   Sorgente TypeScript della madre v52, decisioni 23 dicembre (onboarding
+   6 step, Dashboard tre numeri veri, domanda a ogni ciclo, bonus fuori
+   dal calcolo mensile, Stipendio con donut e quattro sezioni, Obiettivi,
+   Impostazioni con backup export/import, Nella vita succede, un solo
+   Bonifico fatto, lingua Italiano/Deutsch/English, tema).
    app.js è la stessa logica in vanilla JS, quella caricata da index.html
    senza build; questo file è la sorgente tipizzata equivalente.
    Se modifichi uno dei due, riporta la modifica anche nell'altro
@@ -19,9 +21,11 @@ interface Goal {
 interface CycleEntry {
   key: string; salary: number; fixed: number; saved: number; fun: number;
   bonifico: boolean; skipped?: boolean;
+  bonus?: number; bonusToGoal?: boolean;
 }
 interface BudgetState {
   salary: number; payday: number; salaryDate: string | null;
+  salaryConfirmedPeriod: string | null;
   onboarded: boolean; profile: Profile | null; flowVersion: number;
   cycles: CycleEntry[]; mandatory: Mandatory[]; pct: Pct;
   goal: { name: string; target: number; saved: number; date: string | null };
@@ -40,7 +44,7 @@ interface Period {
 interface Calc {
   beniPrimari: number; rest: number; amounts: Pct; savedMonthly: number;
   adjust: number; savedEff: number; funEff: number; pacEff: number;
-  emergEff: number; savingsRate: number; puoiSpendere: number;
+  emergEff: number; savingsRate: number;
   perWeek: number; fixedPct: number; period: Period;
 }
 interface ObExpense { label: string; amount: string; custom: boolean }
@@ -58,6 +62,8 @@ interface DonutSlice { key: string; label: string; value: number; color: string 
 interface UiState {
   view: string; ob: ObDraft;
   lessOpen: boolean; lessAmount: string; lessError: string;
+  cycleAmount: string | null; cycleBonus: string; cycleBonusGoal: boolean;
+  cycleError: string; settingsMsg: string; settingsError: string;
   imprevistoOpen: boolean; imprevistoAmount: string; imprevistoError: string;
   openGoalId: string | null; confirmRemoveGoalId: string | null;
   newGoal: { name: string; target: string; date: string }; newGoalError: string;
@@ -79,12 +85,20 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     risparmio: 'Risparmio', emergenza: 'Emergenza', contoEmergenza: 'Conto emergenza',
     svaghi: 'Svaghi', beniPrimari: 'Beni primari', spesePrimarie: 'Spese primarie',
     delloStipendio: 'dello stipendio',
-    puoiSpendere: 'Puoi spendere', diCuiSvaghi: 'di cui svaghi', settimana: 'settimana',
+    settimana: 'settimana', mettiDaParte: 'Metti da parte',
+    giaCoperte: 'già coperte', pianoRegge: 'Il piano regge fino al prossimo stipendio',
+    giornoDiPaga: 'Giorno di paga il', prossimoStipendio: 'prossimo stipendio il',
+    quantoArrivato: 'Quanto è arrivato stavolta?',
+    usaQuestoStipendio: 'Usa questo stipendio', eUguale: 'È uguale',
+    bonusLabel: 'Bonus o tredicesima (€, facoltativo)',
+    bonusObiettivo: 'Metti il bonus nell\'obiettivo principale',
+    fineCiclo: 'Fine ciclo', serieGentile: 'serie gentile',
+    importaDati: 'Importa un backup (JSON)',
     bonificoFatto: 'Bonifico fatto', meseDiFila: 'mese di fila', mesiDiFila: 'mesi di fila',
     questoMeseMeno: 'Questo mese meno', saltaQuestoMese: 'Salta questo mese',
     tuttiObiettivi: 'Tutti gli obiettivi →',
     nellaVita: 'Nella vita succede', imprevisto: 'Imprevisto',
-    fineMese: 'Fine mese', loStipendio: 'Lo stipendio',
+    loStipendio: 'Lo stipendio',
     quattroSezioni: 'Le quattro sezioni',
     perCosa: 'Per cosa metti da parte',
     nuovoObiettivo: 'Nuovo obiettivo', aggiungiObiettivo: '+ Aggiungi obiettivo',
@@ -92,7 +106,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     primoAccessoDati: 'Primo accesso e dati',
     rifaiPrimo: 'Rifai il primo accesso',
     cancellaTutto: 'Cancella tutto e riparti da zero',
-    esportaDati: 'Esporta i tuoi dati (JSON)',
+    esportaDati: 'Esporta un backup (JSON)',
     principale: 'Principale · riceve il bonifico',
     rendiPrincipale: 'Rendi principale',
     completato: 'Completato 🎉',
@@ -103,12 +117,20 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     risparmio: 'Sparen', emergenza: 'Notgroschen', contoEmergenza: 'Notfallkonto',
     svaghi: 'Freizeit', beniPrimari: 'Grundbedarf', spesePrimarie: 'Fixkosten',
     delloStipendio: 'vom Gehalt',
-    puoiSpendere: 'Du kannst ausgeben', diCuiSvaghi: 'davon Freizeit', settimana: 'Woche',
+    settimana: 'Woche', mettiDaParte: 'Zurücklegen',
+    giaCoperte: 'schon gedeckt', pianoRegge: 'Der Plan hält bis zum nächsten Gehalt',
+    giornoDiPaga: 'Zahltag am', prossimoStipendio: 'nächstes Gehalt am',
+    quantoArrivato: 'Wie viel ist diesmal angekommen?',
+    usaQuestoStipendio: 'Dieses Gehalt verwenden', eUguale: 'Gleich wie sonst',
+    bonusLabel: 'Bonus oder 13. Gehalt (€, optional)',
+    bonusObiettivo: 'Bonus ins Hauptziel legen',
+    fineCiclo: 'Zyklusende', serieGentile: 'sanfte Serie',
+    importaDati: 'Backup importieren (JSON)',
     bonificoFatto: 'Überweisung erledigt', meseDiFila: 'Monat in Folge', mesiDiFila: 'Monate in Folge',
     questoMeseMeno: 'Diesen Monat weniger', saltaQuestoMese: 'Diesen Monat überspringen',
     tuttiObiettivi: 'Alle Ziele →',
     nellaVita: "Im Leben passiert's", imprevisto: 'Unerwartete Ausgabe',
-    fineMese: 'Monatsende', loStipendio: 'Das Gehalt',
+    loStipendio: 'Das Gehalt',
     quattroSezioni: 'Die vier Bereiche',
     perCosa: 'Wofür legst du zurück',
     nuovoObiettivo: 'Neues Ziel', aggiungiObiettivo: '+ Ziel hinzufügen',
@@ -127,12 +149,20 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     risparmio: 'Savings', emergenza: 'Emergency', contoEmergenza: 'Emergency account',
     svaghi: 'Fun', beniPrimari: 'Essentials', spesePrimarie: 'Essential expenses',
     delloStipendio: 'of your salary',
-    puoiSpendere: 'You can spend', diCuiSvaghi: 'of which fun', settimana: 'week',
+    settimana: 'week', mettiDaParte: 'Set aside',
+    giaCoperte: 'already covered', pianoRegge: 'The plan holds until your next salary',
+    giornoDiPaga: 'Payday on', prossimoStipendio: 'next salary on',
+    quantoArrivato: 'How much arrived this time?',
+    usaQuestoStipendio: 'Use this salary', eUguale: 'Same as usual',
+    bonusLabel: 'Bonus or extra month (€, optional)',
+    bonusObiettivo: 'Put the bonus into the main goal',
+    fineCiclo: 'Cycle end', serieGentile: 'gentle streak',
+    importaDati: 'Import a backup (JSON)',
     bonificoFatto: 'Transfer done', meseDiFila: 'month in a row', mesiDiFila: 'months in a row',
     questoMeseMeno: 'Less this month', saltaQuestoMese: 'Skip this month',
     tuttiObiettivi: 'All goals →',
     nellaVita: 'Life happens', imprevisto: 'Unexpected expense',
-    fineMese: 'Month end', loStipendio: 'Your salary',
+    loStipendio: 'Your salary',
     quattroSezioni: 'The four sections',
     perCosa: 'What are you saving for',
     nuovoObiettivo: 'New goal', aggiungiObiettivo: '+ Add goal',
@@ -155,6 +185,7 @@ const DEFAULT_STATE: BudgetState = {
   salary: 2000,
   payday: 16,
   salaryDate: null,
+  salaryConfirmedPeriod: null,
   onboarded: false,
   profile: null,
   flowVersion: 0,
@@ -208,6 +239,8 @@ function sanitizeState(s: any): BudgetState {
   s.payday = clamp(Math.round(finiteNum(s.payday, 16)) || 16, 1, 31);
   s.salaryDate = validISODate(s.salaryDate) ? s.salaryDate : null;
   if (s.salaryDate) s.payday = Number(s.salaryDate.slice(8, 10));
+  s.salaryConfirmedPeriod = validISODate(s.salaryConfirmedPeriod)
+    ? s.salaryConfirmedPeriod : null;
   s.onboarded = s.onboarded === true;
   s.profile = ['single', 'coppia', 'famiglia'].includes(s.profile) ? s.profile : null;
   s.flowVersion = clamp(Math.round(finiteNum(s.flowVersion, 0)), 0, 4);
@@ -270,6 +303,8 @@ function sanitizeState(s: any): BudgetState {
       fun: clamp(finiteNum(c.fun, 0), 0, 1000000),
       bonifico: c.bonifico === true,
       skipped: c.skipped === true && c.bonifico !== true,
+      bonus: clamp(finiteNum(c.bonus, 0), 0, 1000000),
+      bonusToGoal: c.bonusToGoal === true,
     }));
   s.cycleAdjust = (s.cycleAdjust && typeof s.cycleAdjust === 'object'
     && validISODate(s.cycleAdjust.period) && finiteNum(s.cycleAdjust.amount, 0) > 0)
@@ -377,7 +412,7 @@ function locale(): string { return LOCALES[state.lang] || 'it-IT'; }
 
 function eur(n: number): string {
   return new Intl.NumberFormat(locale(), {
-    style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
+    style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always',
   }).format(Math.round(Number.isFinite(Number(n)) ? Number(n) : 0));
 }
 function fmtDay(d: Date): string {
@@ -488,13 +523,12 @@ function calc(s: BudgetState): Calc {
   const pacEff = savedMonthly ? savedEff * amounts.pac / savedMonthly : 0;
   const emergEff = savedEff - pacEff;
   const savingsRate = s.salary ? savedEff / s.salary * 100 : 0;
-  const puoiSpendere = beniPrimari + funEff;
   const perWeek = period.daysTotal ? funEff / (period.daysTotal / 7) : 0;
   const fixedPct = s.salary ? beniPrimari / s.salary * 100 : 0;
   return {
     beniPrimari, rest, amounts, savedMonthly, adjust,
     savedEff, funEff, pacEff, emergEff,
-    savingsRate, puoiSpendere, perWeek, fixedPct, period,
+    savingsRate, perWeek, fixedPct, period,
   };
 }
 
@@ -613,6 +647,44 @@ function goalPct(g: Goal): number {
 function paydaysFor(remaining: number, savedEff: number): number | null {
   return savedEff > 0 ? Math.ceil(remaining / savedEff) : null;
 }
+/* Stipendi per l'obiettivo tenendo conto del ciclo corrente: questo mese
+   entra savedEff (ridotto dall'eventuale imprevisto), dai prossimi il
+   metti da parte pieno. Così un imprevisto fa slittare l'obiettivo di
+   circa un mese, non lo allontana come se ogni mese fosse ridotto. */
+function paydaysForGoal(remaining: number, c: Calc): number | null {
+  if (!(remaining > 0)) return 0;
+  if (remaining <= c.savedEff) return 1;
+  if (!(c.savedMonthly > 0)) return null;
+  return 1 + Math.ceil((remaining - c.savedEff) / c.savedMonthly);
+}
+/* Ogni ciclo si chiede quanto è arrivato davvero: il piano ricalcola sul
+   mese vero. Niente domanda se già confermato o se il bonifico di questo
+   ciclo è già fatto/saltato (non si tocca un ciclo chiuso). */
+function needsSalaryCheck(s: BudgetState, c: Calc): boolean {
+  if (s.salaryConfirmedPeriod === c.period.key) return false;
+  const entry = currentEntry(s, c.period);
+  return !(entry && (entry.bonifico || entry.skipped));
+}
+/* Conferma lo stipendio del ciclo. Bonus/tredicesima restano fuori dal
+   calcolo mensile: non cambiano percentuali né numeri del mese; se
+   richiesto vanno dritti nell'obiettivo principale. */
+function confirmCycleSalary(amount: number, bonus: number, bonusToGoal: boolean): void {
+  const p = primaryGoal(state);
+  state.salary = clamp(amount, 0, 1000000);
+  const c = calc(state);
+  state.salaryConfirmedPeriod = c.period.key;
+  const b = clamp(Math.round(bonus || 0), 0, 1000000);
+  if (b > 0) {
+    const toGoal = !!(bonusToGoal && p);
+    upsertCycle(state, c.period, c, { bonus: b, bonusToGoal: toGoal });
+    if (toGoal) {
+      p.saved = (Number(p.saved) || 0) + b;
+      syncGoalMirror(state);
+    }
+  }
+  ui.cycleAmount = null; ui.cycleBonus = ''; ui.cycleError = '';
+  save(); render();
+}
 
 /* ------------------------------------------------------------------ */
 /* Stato interfaccia (non salvato)                                     */
@@ -621,6 +693,8 @@ const ui: UiState = {
   view: 'dashboard',
   ob: null,               // bozza onboarding
   lessOpen: false, lessAmount: '', lessError: '',
+  cycleAmount: null, cycleBonus: '', cycleBonusGoal: true, cycleError: '',
+  settingsMsg: '', settingsError: '',
   imprevistoOpen: false, imprevistoAmount: '', imprevistoError: '',
   openGoalId: null, confirmRemoveGoalId: null,
   newGoal: { name: '', target: '', date: '' }, newGoalError: '',
@@ -641,7 +715,7 @@ const PROFILES: { id: Profile; label: string; sub: string }[] = [
 ];
 const GOAL_PRESETS: string[] = ['Vacanza', 'Fondo emergenza', 'Auto', 'Casa', 'Libertà'];
 const FIXED_PRESETS: string[] = ['Affitto', 'Mutuo', 'Bollette', 'Alimentari', 'Assicurazione auto', 'Finanziamento', 'Abbonamenti'];
-const MARKER = 'EasyBudget · versione VS Code 22 dicembre';
+const MARKER = 'EasyBudget · versione VS Code 23 dicembre';
 
 function fieldVal(fid: string, computed: string): string {
   if (ui.rawFocus && ui.rawFocus.fid === fid) return ui.rawFocus.value;
@@ -838,8 +912,9 @@ function onboardingHtml(): string {
 
   if (ob.step === 0) {
     inner = obTitle('Chi sei?')
-      + '<p class="mt12 dim">Il budget facile: niente registrazione, prima vedi come funziona. '
-      + 'Le spese fisse già pronte cambiano in base a questo.</p>'
+      + '<p class="mt12 dim">Il budget facile: gratuito, senza login, i dati restano solo '
+      + 'su questo dispositivo. Prima vedi come funziona; le spese fisse già pronte '
+      + 'cambiano in base a questo.</p>'
       + '<div class="mt32 space12">'
       + PROFILES.map((p) =>
         '<button type="button" class="profile-card' + (ob.profile === p.id ? ' sel' : '')
@@ -851,7 +926,8 @@ function onboardingHtml(): string {
   } else if (ob.step === 1) {
     inner = obTitle('Quanto entra?')
       + '<p class="mt12 dim">Lo stipendio netto di questo ciclo, quanto hai preso. '
-      + 'Viene salvato nello spazio personale di questa app: non viene condiviso con nessuno.</p>'
+      + 'Ogni ciclo te lo richiediamo e il piano ricalcola sul mese vero. '
+      + 'Resta salvato solo qui: non viene condiviso con nessuno.</p>'
       + '<div class="amount-hero mt32">'
       + '<input data-autofocus data-fid="ob-amount" data-bind="ob-amount" inputmode="decimal" '
       + 'pattern="[0-9.,]*" maxlength="12" placeholder="2.000" autocomplete="off" '
@@ -957,16 +1033,18 @@ function onboardingHtml(): string {
       + 'data-slider="ob-share" data-fid="slider-ob-share" aria-label="Quanto risparmiare, percentuale del resto">'
       + '<button type="button" class="slider-btn40" data-action="ob-share-step" data-delta="1" aria-label="Più">+</button>'
       + '</div>'
-      + '<div class="mt24 grid2">'
-      + '<div class="forest radius24 p20" style="border-radius:28px">'
-      + '<p class="kicker dim">Metti da parte</p>'
-      + '<p class="display num mt8 extrabold accent" data-ob-card-saved style="font-size:30px;line-height:1">' + eur(d.obSaved) + '</p>'
-      + '<p class="mt4 text14 semibold dim">Prima di spendere</p></div>'
-      + '<div class="card p20">'
-      + '<p class="kicker dim">Puoi spendere</p>'
-      + '<p class="display num mt8 extrabold" data-ob-card-spend style="font-size:30px;line-height:1">' + eur(d.obFixed + d.obFun) + '</p>'
-      + '<p class="mt4 text14 semibold dim">Di cui <span class="num" data-ob-card-fun>' + eur(d.obFun) + '</span> svaghi</p></div>'
-      + '</div>';
+      + '<div class="three-nums mt16">'
+      + '<div class="three-num"><p class="kicker dim">Metti da parte</p>'
+      + '<p class="three-value num accent" data-ob-card-saved>' + eur(d.obSaved) + '</p>'
+      + '<p class="mt4 text13 semibold dim">Prima di spendere</p></div>'
+      + '<div class="three-num"><p class="kicker dim">Svaghi</p>'
+      + '<p class="three-value num" data-ob-card-fun>' + eur(d.obFun) + '</p>'
+      + '<p class="mt4 text13 semibold dim">Senza sensi di colpa</p></div>'
+      + '<div class="three-num"><p class="kicker dim">Spese primarie già coperte</p>'
+      + '<p class="three-value num dim" data-ob-card-fixed>' + eur(d.obFixed) + '</p>'
+      + '<p class="mt4 text13 semibold dim">Già contate</p></div>'
+      + '</div>'
+      + '<p class="mt12 text14 semibold dim text-center">Il piano regge fino al prossimo stipendio</p>';
   }
 
   const primaryLabel = ob.step === 5 ? 'Inizia il ciclo →' : 'Continua →';
@@ -1015,78 +1093,133 @@ function dashboardHtml(): string {
   const streakLabel = streak + ' ' + (streak === 1 ? s.meseDiFila : s.mesiDiFila);
   const p = primaryGoal(state);
 
-  /* Hero */
+  /* Ogni ciclo: quanto è arrivato stavolta? Il piano ricalcola sul mese
+     vero; bonus e tredicesima restano fuori dal calcolo mensile. */
+  let cycleCard = '';
+  if (needsSalaryCheck(state, c)) {
+    const amountVal = ui.cycleAmount === null ? String(state.salary || '') : ui.cycleAmount;
+    cycleCard = '<section class="card mt12 p20">'
+      + '<h2 class="section-title">' + s.quantoArrivato + '</h2>'
+      + '<p class="mt4 text14 dim">Ogni ciclo ricalcoliamo sul mese vero. '
+      + 'Bonus e tredicesima restano fuori dal calcolo mensile.</p>'
+      + '<form data-form="cycle-salary" class="mt12" novalidate>'
+      + '<div class="grid2">'
+      + '<label class="field-label">Stipendio arrivato (€)'
+      + '<input class="input2 mt4 num text-center" data-fid="cycle-amount" data-bind="cycle-amount" '
+      + 'inputmode="decimal" pattern="[0-9.,]*" maxlength="12" placeholder="2.000" value="'
+      + esc(fieldVal('cycle-amount', amountVal)) + '"></label>'
+      + '<label class="field-label">' + s.bonusLabel
+      + '<input class="input2 mt4 num text-center" data-fid="cycle-bonus" data-bind="cycle-bonus" '
+      + 'inputmode="decimal" pattern="[0-9.,]*" maxlength="12" placeholder="0" value="'
+      + esc(fieldVal('cycle-bonus', ui.cycleBonus)) + '"></label>'
+      + '</div>'
+      + (p
+        ? '<label class="mt12 flex items-center gap8 text14 semibold">'
+          + '<input type="checkbox" data-fid="cycle-bonus-goal" data-bind="cycle-bonus-goal"'
+          + (ui.cycleBonusGoal ? ' checked' : '') + '> ' + s.bonusObiettivo
+          + ' («' + esc(p.name || 'Obiettivo senza nome') + '»)</label>'
+        : '<p class="mt12 text14 dim">Il bonus non entra nei numeri del mese: '
+          + 'con un obiettivo puoi destinarlo lì.</p>')
+      + (ui.cycleError
+        ? '<p class="error" role="alert">' + esc(ui.cycleError) + '</p>' : '')
+      + '<div class="cycle-actions mt12">'
+      + '<button type="submit" class="pill btn-accent px16 py12">' + s.usaQuestoStipendio + '</button>'
+      + '<button type="button" class="pill surface2 px16 py12" data-action="cycle-same">'
+      + s.eUguale + ' · <span class="num">' + eur(state.salary) + '</span></button>'
+      + '</div></form></section>';
+  }
+
+  /* Hero: tre numeri veri, colonne simmetriche. Niente totale che mescola
+     spese primarie e svaghi. Azioni sulla stessa riga. */
   let heroActions = '';
   if (entry && entry.bonifico) {
-    heroActions = '<div class="mt16 flex flex-wrap items-center gap12">'
-      + '<span class="pill surface px20 py12">' + s.bonificoFatto + ' ✓</span>'
-      + '<span class="hero-dim semibold">· ' + streakLabel + '</span>'
+    heroActions = '<div class="hero-actions-done mt12">'
+      + '<span class="pill surface px16 py12 text-center">' + s.bonificoFatto + ' ✓</span>'
+      + '<span class="hero-dim semibold text-center">' + s.serieGentile + ': ' + streakLabel + '</span>'
       + '<button type="button" class="px12 py8 text14 bold hero-dim" data-action="undo-bonifico">Annulla</button>'
       + '</div>';
   } else if (entry && entry.skipped) {
-    heroActions = '<div class="mt16 flex flex-wrap items-center gap12">'
-      + '<span class="pill surface px20 py12">Questo mese saltiamo, nessun problema.</span>'
-      + '<span class="hero-dim semibold">I tuoi ' + streakLabel + ' restano.</span>'
+    heroActions = '<div class="hero-actions-done mt12">'
+      + '<span class="pill surface px16 py12 text-center">Questo mese saltiamo, nessun problema</span>'
+      + '<span class="hero-dim semibold text-center">' + s.serieGentile + ': ' + streakLabel + ' restano</span>'
       + '<button type="button" class="px12 py8 text14 bold hero-dim" data-action="undo-bonifico">Annulla</button>'
       + '</div>';
   } else {
-    heroActions = '<button type="button" class="mt16 pill btn-hero px20 py16 text18 wfull" '
-      + 'style="max-width:100%" data-action="bonifico">'
+    heroActions = '<div class="hero-actions mt12">'
+      + '<button type="button" class="pill btn-hero px12 py12 text16" data-action="bonifico">'
       + s.bonificoFatto + ' · <span class="num">' + eur(c.savedEff) + '</span></button>'
-      + '<p class="mt8 text14 hero-dim">Un solo movimento. Poi spendi tranquillo.</p>'
-      + '<div class="mt12 flex flex-wrap gap8">'
-      + '<button type="button" class="pill surface px16 py8 text14" data-action="less-toggle">'
+      + '<button type="button" class="pill surface px12 py12 text14" data-action="less-toggle">'
       + s.questoMeseMeno + '</button>'
-      + '<button type="button" class="pill hero-dim px16 py8 text14" data-action="skip-cycle">'
+      + '<button type="button" class="pill hero-dim px12 py12 text14" data-action="skip-cycle">'
       + s.saltaQuestoMese + '</button>'
-      + '</div>';
+      + '</div>'
+      + '<p class="mt8 text13 hero-dim text-center">Un solo movimento, il giorno di paga. Poi spendi tranquillo</p>';
     if (ui.lessOpen) {
-      heroActions += '<form data-form="less" class="mt16 flex flex-wrap items-end gap12" novalidate>'
-        + '<label class="text14 semibold hero-dim">Quanto metti da parte stavolta (€)'
-        + '<input class="mt4 radius24 surface px20 py14 text18 bold num" style="width:176px;display:block" '
+      heroActions += '<form data-form="less" class="mt12 flex flex-wrap items-end justify-center gap12" novalidate>'
+        + '<label class="text14 semibold hero-dim text-center">Quanto metti da parte stavolta (€)'
+        + '<input class="mt4 radius24 surface px16 py12 text18 bold num text-center" style="width:176px;display:block" '
         + 'data-fid="less-amount" data-bind="less-amount" inputmode="decimal" pattern="[0-9.,]*" '
         + 'maxlength="12" placeholder="100" value="' + esc(fieldVal('less-amount', ui.lessAmount)) + '"></label>'
-        + '<button type="submit" class="pill btn-hero px20 py14">Fatto, anche così conta</button>'
+        + '<button type="submit" class="pill btn-hero px16 py12">Fatto, anche così conta</button>'
         + (ui.lessError
-          ? '<p class="wfull text14 semibold" role="alert">' + esc(ui.lessError) + '</p>' : '')
+          ? '<p class="wfull text14 semibold text-center" role="alert">' + esc(ui.lessError) + '</p>' : '')
         + '</form>';
     }
   }
-  const adjustNote = c.adjust > 0
-    ? '<p class="mt12 text14 semibold hero-dim num">Piano ricalcolato per l\'imprevisto di '
+  let adjustNote = '';
+  if (c.adjust > 0) {
+    const slip = c.savedMonthly > 0 ? c.adjust / c.savedMonthly : 0;
+    const slipText = slip < 0.5
+      ? 'l\'obiettivo slitta di poco'
+      : 'l\'obiettivo slitta di circa ' + Math.max(1, Math.round(slip))
+        + (Math.round(slip) === 1 ? ' stipendio' : ' stipendi');
+    const funText = c.funEff >= c.amounts.fun - 0.5
+      ? 'svaghi invariati a ' + eur(c.funEff)
+      : 'svaghi ridotti a ' + eur(c.funEff);
+    adjustNote = '<p class="mt12 text14 semibold hero-dim num text-center">Piano adattato per l\'imprevisto di '
       + eur(c.adjust) + ': metti da parte ' + eur(c.savedEff)
-      + ' invece di ' + eur(c.savedMonthly) + '. '
-      + '<button type="button" class="underline bold hero-dim" data-action="undo-adjust">Annulla ricalcolo</button></p>'
-    : '';
-  const hero = '<section class="hero radius24 mt12 p24" style="border-radius:28px">'
-    + '<p class="kicker hero-dim">' + s.heroKicker + '</p>'
-    + '<p class="hero-num num hero-accent">' + eur(c.savedEff) + '</p>'
-    + '<p class="mt12 hero-dim num">' + s.risparmio + ' <strong class="hero-text">' + eur(c.pacEff)
-    + '</strong> · ' + s.emergenza + ' <strong class="hero-text">' + eur(c.emergEff) + '</strong> · '
-    + Math.round(c.savingsRate) + '% ' + s.delloStipendio + '</p>'
-    + '<div class="mt16 pt12 hero-divider num">'
-    + s.puoiSpendere + ' <span class="display extrabold" style="font-size:30px">' + eur(c.puoiSpendere)
-    + '</span> · ' + s.diCuiSvaghi + ' <strong>' + eur(c.funEff) + '</strong> (≈ ' + eur(c.perWeek)
-    + '/' + s.settimana + ')</div>'
+      + ' invece di ' + eur(c.savedMonthly) + ', ' + funText + ', ' + slipText + '. '
+      + '<button type="button" class="underline bold hero-dim" data-action="undo-adjust">Annulla ricalcolo</button></p>';
+  }
+  const promessa = c.rest > 0
+    ? s.pianoRegge
+    : 'Le spese primarie coprono tutto lo stipendio: controlla i numeri in Stipendio';
+  const hero = '<section class="hero radius24 mt12 p20">'
+    + '<p class="kicker hero-dim text-center">' + s.heroKicker + '</p>'
+    + '<p class="mt4 text14 semibold hero-dim num text-center">' + s.giornoDiPaga + ' ' + per.anchorDay
+    + ' · ' + s.prossimoStipendio + ' ' + fmtDay(per.next)
+    + ' · tra ' + per.daysLeft + (per.daysLeft === 1 ? ' giorno' : ' giorni') + '</p>'
+    + '<div class="three-nums mt12">'
+    + '<div class="three-num"><p class="kicker hero-dim">' + s.mettiDaParte + '</p>'
+    + '<p class="three-value num hero-accent">' + eur(c.savedEff) + '</p>'
+    + '<p class="mt4 text13 semibold hero-dim num">' + s.risparmio + ' ' + eur(c.pacEff)
+    + ' · ' + s.emergenza + ' ' + eur(c.emergEff) + ' · ' + Math.round(c.savingsRate)
+    + '% ' + s.delloStipendio + '</p></div>'
+    + '<div class="three-num"><p class="kicker hero-dim">' + s.svaghi + '</p>'
+    + '<p class="three-value num">' + eur(c.funEff) + '</p>'
+    + '<p class="mt4 text13 semibold hero-dim num">≈ ' + eur(c.perWeek) + '/' + s.settimana + '</p></div>'
+    + '<div class="three-num"><p class="kicker hero-dim">' + s.spesePrimarie + ' ' + s.giaCoperte + '</p>'
+    + '<p class="three-value num hero-dim">' + eur(c.beniPrimari) + '</p>'
+    + '<p class="mt4 text13 semibold hero-dim num">' + Math.round(c.fixedPct) + '% '
+    + s.delloStipendio + '</p></div>'
+    + '</div>'
+    + '<p class="mt12 text14 bold text-center">' + promessa + '</p>'
     + adjustNote + heroActions
     + '</section>';
 
-  /* Card obiettivo principale / invito */
+  /* Obiettivo principale: riga sottile in Dashboard */
   let goalCard = '';
   if (p) {
     const remaining = goalRemaining(p);
     const pct = goalPct(p);
     const others = state.goals.length - 1;
     let line = '<span class="num">' + eur(p.saved) + ' di ' + eur(p.target) + '</span>';
-    if (others > 0) {
-      line += ' · +' + others + (others === 1 ? ' altro obiettivo' : ' altri obiettivi');
-    }
     if (!(p.target > 0)) {
       line += ' · scrivi quanto ti serve';
     } else if (remaining > 0) {
       line += ' · mancano <span class="num">' + eur(remaining) + '</span>';
-      const paydays = paydaysFor(remaining, c.savedEff);
-      if (paydays != null) {
+      const paydays = paydaysForGoal(remaining, c);
+      if (paydays != null && paydays > 0) {
         const eta = addMonthsClamp(per.start, paydays, per.anchorDay);
         line += ' · circa ' + paydays + (paydays === 1 ? ' stipendio' : ' stipendi')
           + ' · arrivo stimato ' + fmtMonth(eta);
@@ -1094,119 +1227,69 @@ function dashboardHtml(): string {
     } else {
       line += ' · obiettivo raggiunto 🎉';
     }
-    goalCard = '<section class="card relative mt16 p24">'
-      + (remaining === 0 ? completedOverlay() : '')
-      + '<div class="flex flex-wrap baseline justify-between gap8">'
-      + '<h2 class="section-title">' + esc(p.name || 'Obiettivo senza nome')
+    if (others > 0) {
+      line += ' · +' + others + (others === 1 ? ' altro obiettivo' : ' altri obiettivi');
+    }
+    goalCard = '<section class="card relative mt12 px16 py12">'
+      + (remaining === 0 && p.target > 0 ? completedOverlay() : '')
+      + '<div class="flex items-center gap12">'
+      + '<div class="flex1 minw0">'
+      + '<p class="display truncate text16 extrabold">' + esc(p.name || 'Obiettivo senza nome')
       + (p.date
-        ? '<span class="ml8 text16 bold capitalize dim">entro ' + fmtMonthYear(p.date) + '</span>'
+        ? '<span class="ml8 text13 bold capitalize dim">entro ' + fmtMonthYear(p.date) + '</span>'
         : '')
-      + '</h2>'
-      + '<span class="display num extrabold accent" style="font-size:30px">' + pct + '%</span>'
+      + '</p>'
+      + '<p class="text13 semibold dim">' + line + '</p>'
+      + '<div class="bar-sm"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
       + '</div>'
-      + '<div class="bar"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
-      + '<p class="mt12 semibold dim">' + line + '</p>'
-      + '<button type="button" class="mt12 pill px12 py8 text14 bold dim" '
+      + '<span class="display num extrabold accent" style="font-size:24px">' + pct + '%</span>'
+      + '<button type="button" class="pill surface2 px12 py8 text13 bold dim shrink0" '
       + 'data-action="view" data-view="obiettivi">' + s.tuttiObiettivi + '</button>'
-      + '</section>';
+      + '</div></section>';
   } else {
-    goalCard = '<section class="card mt12 p24">'
-      + '<h2 class="section-title">Dai un nome al risparmio</h2>'
-      + '<p class="mt8 dim">«Vacanza a luglio: sei al 40%» muove più di un numero. '
-      + 'Aggiungi un obiettivo con nome e data nella sezione Obiettivi.</p>'
-      + '<button type="button" class="mt16 pill btn-accent px20 py12" '
+    goalCard = '<section class="card mt12 px16 py12 flex flex-wrap items-center gap12">'
+      + '<div class="flex1 minw0"><p class="display text16 extrabold">Dai un nome al risparmio</p>'
+      + '<p class="text13 dim">Un obiettivo con nome e data muove più di un numero</p></div>'
+      + '<button type="button" class="pill btn-accent px16 py10 text14 shrink0" '
       + 'data-action="view" data-view="obiettivi">Aggiungi obiettivo →</button>'
       + '</section>';
   }
 
-  /* Nella vita succede */
-  let vita = '<section class="card mt12 p24">'
-    + '<h2 class="section-title">' + s.nellaVita + '</h2>'
-    + '<p class="mt4 dim">Imprevisto? <strong style="color:var(--text)">Il piano si adatta.</strong></p>'
-    + '<button type="button" class="mt16 wfull pill px16 py14 '
+  /* Nella vita succede: riga compatta, form solo se aperto */
+  let vita = '<section class="card mt12 px16 py12">'
+    + '<div class="flex flex-wrap items-center gap12">'
+    + '<div class="flex1 minw0"><h2 class="section-title">' + s.nellaVita + '</h2>'
+    + '<p class="text13 dim">Imprevisto? <strong style="color:var(--text)">Il piano si adatta</strong>, '
+    + 'prima si riduce il metti da parte, non gli svaghi</p></div>'
+    + '<button type="button" class="pill px16 py10 shrink0 '
     + (ui.imprevistoOpen ? 'btn-accent' : 'surface2')
     + '" data-action="imprevisto-toggle" aria-expanded="' + ui.imprevistoOpen + '">'
-    + s.imprevisto + '</button>';
+    + s.imprevisto + '</button></div>';
   if (ui.imprevistoOpen) {
-    vita += '<form data-form="imprevisto" class="mt16" novalidate>'
+    vita += '<form data-form="imprevisto" class="mt12" novalidate>'
       + '<label class="field-label">Quanto costa l\'imprevisto (€)'
-      + '<input class="mt4 wfull radius24 surface2 px20 py12 text18 bold num" data-fid="imprevisto-amount" '
+      + '<input class="mt4 wfull radius24 surface2 px16 py12 text18 bold num text-center" data-fid="imprevisto-amount" '
       + 'data-bind="imprevisto-amount" inputmode="decimal" pattern="[0-9.,]*" maxlength="12" '
       + 'placeholder="Es. caldaia 300" value="'
       + esc(fieldVal('imprevisto-amount', ui.imprevistoAmount)) + '"></label>'
-      + '<p class="mt8 text14 dim">Riduciamo prima quanto metti da parte questo mese. '
-      + 'L\'obiettivo si sposta un po\', non salta.</p>'
+      + '<p class="mt8 text13 dim text-center">Riduciamo prima quanto metti da parte questo mese, '
+      + 'gli svaghi restano. L\'obiettivo slitta un po\', non salta</p>'
       + (ui.imprevistoError
         ? '<p class="error" role="alert">' + esc(ui.imprevistoError) + '</p>' : '')
-      + '<button type="submit" class="mt16 wfull pill btn-accent px20 py14">Ricalcola il piano</button>'
+      + '<button type="submit" class="mt12 wfull pill btn-accent px16 py12">Ricalcola il piano</button>'
       + '</form>';
   }
   vita += '</section>';
 
-  /* Quattro card 2×2 */
-  const cards: [string, string, string, string][] = [
-    [s.spesePrimarie, 'var(--c-prim)', eur(c.beniPrimari),
-      Math.round(c.fixedPct) + '% ' + s.delloStipendio],
-    [s.svaghi, 'var(--c-fun)', eur(c.funEff), '≈ ' + eur(c.perWeek) + '/' + s.settimana],
-    [s.risparmio, 'var(--c-invest)', eur(c.pacEff), state.accounts.pac],
-    [s.contoEmergenza, 'var(--c-emerg)', eur(c.emergEff),
-      state.accounts.emergency + ' · ' + state.pct.emergency + '% del resto'],
-  ];
-  const grid = '<div class="mt16 grid2">'
-    + cards.map(([label, color, value, sub]) =>
-      '<button type="button" class="card hfull p20 text-left" data-action="view" data-view="stipendio">'
-      + '<span class="flex items-center gap8 text12 bold uppercase ls-wide dim">'
-      + '<span class="dot" style="background:' + color + '"></span>' + esc(label) + '</span>'
-      + '<span class="card-num num">' + value + '</span>'
-      + '<span class="mt4 block text14 semibold dim">' + esc(sub) + '</span>'
-      + '</button>').join('')
-    + '</div>';
-
-  /* Fine mese */
-  const savedSub = entry && entry.bonifico ? 'bonifico fatto ✓'
+  /* Fine ciclo: una riga sola */
+  const cycleState = entry && entry.bonifico ? s.bonificoFatto + ' ✓'
     : entry && entry.skipped ? 'mese saltato, si riparte' : 'bonifico da fare';
-  const rows: [string, string, string][] = [
-    ['Messo da parte', eur(c.savedEff), savedSub],
-    [s.puoiSpendere, eur(c.puoiSpendere), 'di cui svaghi ' + eur(c.funEff)],
-    ['Spese fisse', eur(c.beniPrimari), Math.round(c.fixedPct) + '% dello stipendio'],
-  ];
-  const history = historyOf(state);
-  let historyHtml = '';
-  if (history.length) {
-    historyHtml = '<div class="mt20 border-t pt16">'
-      + '<p class="text13 bold uppercase ls-wide dim">I tuoi cicli</p>'
-      + '<ul class="mt8 space8">'
-      + history.map((h) => {
-        const label = fmtMonth(parseISODate(h.key));
-        const right = h.bonifico
-          ? 'messo da parte <strong class="num" style="color:var(--text)">' + eur(h.saved)
-            + '</strong> <span class="accent bold">✓</span>'
-          : h.skipped ? 'mese saltato' : '—';
-        return '<li class="flex justify-between gap12 text15">'
-          + '<span class="capitalize semibold">' + esc(label) + '</span>'
-          + '<span class="dim text-right">' + right + '</span></li>';
-      }).join('')
-      + '</ul></div>';
-  } else {
-    historyHtml = '<p class="mt16 text14 dim">Il primo riepilogo si chiude a fine ciclo. '
-      + 'Fai il bonifico il giorno di paga per iniziare la serie dei mesi di fila.</p>';
-  }
-  const fineMese = '<h2 class="section-title mt24 flex flex-wrap items-center gap12">'
-    + s.fineMese
-    + '<span class="pill forest px12 py4 text14 extrabold accent">' + streakLabel + '</span></h2>'
-    + '<section class="card mt12 p20">'
-    + '<p class="text15 num"><strong>Ciclo ' + fmtDay(per.start) + ' – ' + fmtDay(per.end) + '</strong> '
-    + '<span class="dim">· ' + per.daysLeft + (per.daysLeft === 1 ? ' giorno rimasto' : ' giorni rimasti')
-    + ', prossimo stipendio il ' + fmtDay(per.next) + '</span></p>'
-    + '<dl class="mt16 space10 text15">'
-    + rows.map(([dt, dd, sub]) =>
-      '<div class="flex baseline justify-between gap12">'
-      + '<dt class="semibold dim">' + esc(dt) + '</dt>'
-      + '<dd class="num text-right"><strong class="text18">' + dd + '</strong> '
-      + '<span class="text14 semibold dim">' + esc(sub) + '</span></dd></div>').join('')
-    + '</dl>' + historyHtml + '</section>';
+  const fineCiclo = '<p class="fine-ciclo mt12 num"><strong>' + s.fineCiclo + ' ' + fmtDay(per.end)
+    + '</strong> · ' + s.prossimoStipendio + ' ' + fmtDay(per.next)
+    + ' · ' + s.serieGentile + ' ' + (streak > 0 ? streakLabel : 'si parte dal prossimo bonifico')
+    + ' · ' + cycleState + '</p>';
 
-  return hero + goalCard + vita + grid + fineMese;
+  return cycleCard + hero + goalCard + vita + fineCiclo;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1226,7 +1309,7 @@ function polar(r: number, a: number): [number, number] {
 }
 function pt(p: [number, number]): string { return p[0].toFixed(2) + ' ' + p[1].toFixed(2); }
 function sectorPath(a0: number, a1: number): string {
-  const rOut = 98; const rIn = 74; const gap = 0.045;
+  const rOut = 98; const rIn = 83; const gap = 0.045;
   const span = a1 - a0;
   if (span >= Math.PI * 2 - 0.001) {
     // Anello intero: due archi esterni + due interni.
@@ -1238,7 +1321,7 @@ function sectorPath(a0: number, a1: number): string {
   const shrink = Math.min(gap / 2, span / 4);
   const s0 = a0 + shrink; const s1 = a1 - shrink;
   const sSpan = s1 - s0;
-  const cr = Math.min(7, sSpan * rIn / 2.2);
+  const cr = Math.min(4, sSpan * rIn / 2.2);
   const doA = Math.min(cr / rOut, sSpan / 3);
   const diA = Math.min(cr / rIn, sSpan / 3);
   const large = sSpan - 2 * doA > Math.PI ? 1 : 0;
@@ -1323,27 +1406,29 @@ function stipendioHtml(): string {
   const per = c.period;
   const dateValue = state.salaryDate || isoDate(per.start);
 
-  const step1 = '<section class="mt16">'
+  const step1 = '<section class="mt12">'
     + '<h2 class="section-title flex items-center"><span class="step-badge">1</span>' + s.loStipendio + '</h2>'
-    + '<div class="card mt12 p20 flex items-start gap16">'
-    + '<div class="flex1 minw0 space12">'
-    + '<label class="field-label">Quanto ricevi (€)'
-    + '<input class="input-sm mt4 wfull num" data-fid="salary" data-bind="salary" inputmode="decimal" '
+    + '<div class="mt8 flex justify-center">' + donutHtml(c) + '</div>'
+    + '<div class="stipendio-fields mt8">'
+    + '<div class="grid2">'
+    + '<label class="field-label text-center">Quanto ricevi (€)'
+    + '<input class="input-sm mt4 wfull num text-center" data-fid="salary" data-bind="salary" inputmode="decimal" '
     + 'pattern="[0-9.,]*" maxlength="12" placeholder="0" value="'
     + esc(moneyVal('salary', state.salary)) + '"></label>'
-    + '<label class="field-label">Quando hai ricevuto lo stipendio'
-    + '<input type="date" class="input-date mt4" data-fid="salary-date" data-bind="salary-date" '
+    + '<label class="field-label text-center">Quando hai ricevuto lo stipendio'
+    + '<input type="date" class="input-date mt4 text-center" data-fid="salary-date" data-bind="salary-date" '
     + 'max="' + todayISO() + '" value="' + esc(dateValue) + '"></label>'
-    + '<div class="mt16 radius16 surface2 px16 py12 text15 num">'
-    + '<strong>Ciclo ' + fmtDay(per.start) + ' – ' + fmtDay(per.end) + '</strong> '
-    + '<span class="dim">(' + per.daysTotal + ' giorni) · prossimo stipendio il ' + fmtDay(per.next)
-    + ', tra ' + per.daysLeft + (per.daysLeft === 1 ? ' giorno' : ' giorni') + '</span></div>'
-    + (c.rest === 0 && state.salary > 0
-      ? '<p class="mt12 text14 amber">I beni primari coprono tutto lo stipendio: '
-        + 'non resta nulla da ripartire. Controlla i numeri nella sezione 2.</p>'
-      : '')
     + '</div>'
-    + donutHtml(c)
+    + '<p class="mt12 text14 num text-center">'
+    + '<strong>Ciclo ' + fmtDay(per.start) + ' – ' + fmtDay(per.end) + '</strong> '
+    + '<span class="dim">(' + per.daysTotal + ' giorni) · ' + s.prossimoStipendio + ' ' + fmtDay(per.next)
+    + ', tra ' + per.daysLeft + (per.daysLeft === 1 ? ' giorno' : ' giorni') + '</span></p>'
+    + '<p class="mt4 text13 dim text-center">Ogni ciclo la Dashboard chiede quanto è arrivato: '
+    + 'bonus e tredicesima restano fuori dal calcolo mensile</p>'
+    + (c.rest === 0 && state.salary > 0
+      ? '<p class="mt8 text14 amber text-center">I beni primari coprono tutto lo stipendio: '
+        + 'non resta nulla da ripartire. Controlla i numeri nella sezione 2</p>'
+      : '')
     + '</div></section>';
 
   const biggest = (state.mandatory || []).reduce<Mandatory | null>(
@@ -1411,7 +1496,7 @@ function stipendioHtml(): string {
         + '</div>')
     + '</div></section>';
 
-  const step2 = '<section class="mt24">'
+  const step2 = '<section class="mt16">'
     + '<h2 class="section-title flex items-center"><span class="step-badge">2</span>' + s.quattroSezioni + '</h2>'
     + '<div class="buckets mt12">'
     + bucketHtml('pac', s.risparmio, 'var(--c-invest)', c.amounts.pac, state.pct.pac, false)
@@ -1439,7 +1524,7 @@ function goalDetailHtml(g: Goal, c: Calc): string {
   } else {
     status = 'Mancano ' + eur(remaining);
     if (isPrimary) {
-      const paydays = paydaysFor(remaining, c.savedEff);
+      const paydays = paydaysForGoal(remaining, c);
       if (paydays != null) {
         status += ' · circa ' + paydays + (paydays === 1 ? ' stipendio' : ' stipendi');
       }
@@ -1502,7 +1587,7 @@ function obiettiviHtml(): string {
   const completedCount = state.goals.filter(
     (g) => g.target > 0 && goalRemaining(g) === 0).length;
 
-  let hero = '<section class="hero mt12 p24" style="border-radius:28px">'
+  let hero = '<section class="hero radius24 mt12 p20">'
     + '<p class="kicker hero-dim">' + s.perCosa + '</p>';
   if (state.goals.length) {
     const pctTot = totTarget
@@ -1549,7 +1634,7 @@ function obiettiviHtml(): string {
 
   const ng = ui.newGoal;
   const showNote = /emergenza/i.test(ng.name) && c.beniPrimari > 0;
-  const nuovo = '<section class="card mt12 p24">'
+  const nuovo = '<section class="card mt12 p20">'
     + '<h2 class="section-title">' + s.nuovoObiettivo + '</h2>'
     + '<div class="mt16 flex flex-wrap gap8">'
     + GOAL_PRESETS.map((n) =>
@@ -1594,7 +1679,7 @@ function impostazioniHtml(): string {
     en: 'The app language. Names you wrote yourself stay as you wrote them.',
   }[state.lang] || '';
 
-  const chiSei = '<section class="card mt12 p24">'
+  const chiSei = '<section class="card mt12 p20">'
     + '<h2 class="section-title">' + s.chiSei + '</h2>'
     + '<div class="mt16 flex flex-wrap gap8" role="group" aria-label="' + esc(s.chiSei) + '">'
     + PROFILES.map((p) =>
@@ -1604,7 +1689,7 @@ function impostazioniHtml(): string {
       + (state.profile === p.id) + '">' + p.label + '</button>').join('')
     + '</div></section>';
 
-  const lingua = '<section class="card mt12 p24">'
+  const lingua = '<section class="card mt12 p20">'
     + '<h2 class="section-title">' + s.lingua + '</h2>'
     + '<p class="mt4 dim">' + esc(langNote) + '</p>'
     + '<div class="mt16 flex gap8" role="group" aria-label="' + esc(s.lingua) + '">'
@@ -1615,13 +1700,21 @@ function impostazioniHtml(): string {
       + (state.lang === v) + '">' + label + '</button>').join('')
     + '</div></section>';
 
-  let datiActions = '<div class="mt16 flex-col gap8">'
-    + '<button type="button" class="wfull pill surface2 px20 py14" data-action="export">'
+  let datiActions = '<div class="mt12 flex-col gap8">'
+    + '<button type="button" class="wfull pill surface2 px16 py12" data-action="export">'
     + s.esportaDati + '</button>'
-    + '<button type="button" class="wfull pill surface2 px20 py14" data-action="redo">'
+    + '<label class="wfull pill surface2 px16 py12 text-center block" style="cursor:pointer">'
+    + s.importaDati
+    + '<input type="file" class="file-input" data-fid="import-file" data-import-file="1" '
+    + 'accept="application/json,.json" aria-label="' + esc(s.importaDati) + '"></label>'
+    + '<button type="button" class="wfull pill surface2 px16 py12" data-action="redo">'
     + s.rifaiPrimo + '</button>'
-    + '<button type="button" class="wfull pill px20 py14 dim" data-action="wipe">'
-    + s.cancellaTutto + '</button></div>';
+    + '<button type="button" class="wfull pill px16 py12 dim" data-action="wipe">'
+    + s.cancellaTutto + '</button></div>'
+    + (ui.settingsMsg
+      ? '<p class="mt12 text14 semibold accent" role="status">' + esc(ui.settingsMsg) + '</p>' : '')
+    + (ui.settingsError
+      ? '<p class="error" role="alert">' + esc(ui.settingsError) + '</p>' : '');
   if (ui.settingsConfirm === 'redo') {
     datiActions += '<div class="mt16">'
       + '<p class="semibold">Rifai il percorso guidato? I dati restano, li ritrovi precompilati.</p>'
@@ -1638,10 +1731,11 @@ function impostazioniHtml(): string {
       + '<button type="button" class="flex1 pill surface2 dim py14" data-action="settings-cancel">Annulla</button>'
       + '</div></div>';
   }
-  const dati = '<section class="card mt12 p24">'
+  const dati = '<section class="card mt12 p20">'
     + '<h2 class="section-title">' + s.primoAccessoDati + '</h2>'
-    + '<p class="mt4 dim">I tuoi numeri restano <strong style="color:var(--text)">solo tuoi</strong>: '
-    + 'niente registrazione, niente tracciamento.</p>'
+    + '<p class="mt4 dim">Gratuito, senza login: i tuoi numeri restano '
+    + '<strong style="color:var(--text)">solo su questo dispositivo</strong>, '
+    + 'niente registrazione e niente tracciamento. Con il backup JSON li sposti o li recuperi</p>'
     + datiActions + '</section>';
 
   return chiSei + lingua + dati;
@@ -1660,8 +1754,8 @@ function updateObSliderDom(): void {
   set('[data-ob-sub]', ui.ob.saveShare + '% del resto (' + eur(d.obRest)
     + ') · Risparmio ' + eur(d.obPac) + ' · Conto emergenza ' + eur(d.obEmerg));
   set('[data-ob-card-saved]', eur(d.obSaved));
-  set('[data-ob-card-spend]', eur(d.obFixed + d.obFun));
   set('[data-ob-card-fun]', eur(d.obFun));
+  set('[data-ob-card-fixed]', eur(d.obFixed));
   const slider = document.querySelector('[data-slider="ob-share"]') as HTMLInputElement | null;
   if (slider) {
     slider.value = ui.ob.saveShare;
@@ -1805,7 +1899,7 @@ function donutPointer(e: PointerEvent): void {
   const x = (e.clientX - rect.left) / rect.width * 2 - 1;
   const y = (e.clientY - rect.top) / rect.height * 2 - 1;
   const r = Math.sqrt(x * x + y * y);
-  if (r < 0.72 || r > 1.0) { setDonutSel(null); return; }
+  if (r < 0.78 || r > 1.0) { setDonutSel(null); return; }
   let angle = Math.atan2(x, -y);
   if (angle < 0) angle += Math.PI * 2;
   const slices = donutSlices(calc(state));
@@ -1982,11 +2076,57 @@ function obFinish(): void {
   }
   state.onboarded = true;
   state.flowVersion = 4;
+  state.salaryConfirmedPeriod = periodOf(state).key;
   ui.ob = null as unknown as ObDraft;
   ui.view = 'dashboard';
   ui.rawFocus = null;
   save();
   render();
+}
+
+/* Import backup: legge il JSON esportato, lo sanitizza come lo stato
+   salvato e sostituisce tutto solo se il file è davvero un backup. */
+function importBackupText(text: string): void {
+  let parsed: any = null;
+  try { parsed = JSON.parse(text); } catch (e) { parsed = null; }
+  const looksLikeBackup = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    && 'salary' in parsed && 'pct' in parsed && 'mandatory' in parsed;
+  if (!looksLikeBackup) {
+    ui.settingsMsg = '';
+    ui.settingsError = 'Questo file non sembra un backup EasyBudget: i tuoi dati restano come sono.';
+    render();
+    return;
+  }
+  state = migrate(Object.assign(cloneDefault(), parsed));
+  ui.view = 'impostazioni';
+  ui.ob = null as unknown as ObDraft;
+  ui.lessOpen = false; ui.lessAmount = ''; ui.lessError = '';
+  ui.cycleAmount = null; ui.cycleBonus = ''; ui.cycleError = '';
+  ui.imprevistoOpen = false; ui.imprevistoAmount = ''; ui.imprevistoError = '';
+  ui.openGoalId = null; ui.confirmRemoveGoalId = null;
+  ui.settingsConfirm = null; ui.donutSel = null; ui.rawFocus = null;
+  ui.settingsError = '';
+  ui.settingsMsg = 'Backup importato: i tuoi dati sono di nuovo qui.';
+  saveNow();
+  render();
+}
+function handleImportFile(file: File | null | undefined): void {
+  if (!file) return;
+  const fail = (): void => {
+    ui.settingsMsg = '';
+    ui.settingsError = 'Non riesco a leggere il file: riprova con il backup esportato da EasyBudget.';
+    render();
+  };
+  if (typeof file.text === 'function') {
+    file.text().then(importBackupText, fail);
+  } else if (typeof FileReader !== 'undefined') {
+    const reader = new FileReader();
+    reader.onload = () => importBackupText(String(reader.result || ''));
+    reader.onerror = fail;
+    reader.readAsText(file);
+  } else {
+    fail();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2010,6 +2150,15 @@ document.addEventListener('click', (e: MouseEvent) => {
       doBonifico(null);
       break;
     case 'undo-bonifico': undoBonifico(); break;
+    case 'cycle-same': {
+      const bonus = parseAmount(ui.cycleBonus);
+      if (bonus > 1000000) {
+        ui.cycleError = 'Il bonus sembra troppo grande: controlla il numero.';
+        render(); break;
+      }
+      confirmCycleSalary(state.salary, bonus, ui.cycleBonusGoal);
+      break;
+    }
     case 'skip-cycle':
       ui.lessOpen = false;
       skipCycle();
@@ -2110,7 +2259,7 @@ document.addEventListener('click', (e: MouseEvent) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'easybudget-dati.json';
+      a.download = 'easybudget-backup-' + todayISO() + '.json';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -2133,6 +2282,8 @@ document.addEventListener('click', (e: MouseEvent) => {
       ui.view = 'dashboard';
       ui.ob = null as unknown as ObDraft;
       ui.lessOpen = false; ui.lessAmount = ''; ui.lessError = '';
+      ui.cycleAmount = null; ui.cycleBonus = ''; ui.cycleError = '';
+      ui.settingsMsg = ''; ui.settingsError = '';
       ui.imprevistoOpen = false; ui.imprevistoAmount = ''; ui.imprevistoError = '';
       ui.openGoalId = null; ui.confirmRemoveGoalId = null;
       ui.newGoal = { name: '', target: '', date: '' }; ui.newGoalError = '';
@@ -2195,6 +2346,21 @@ document.addEventListener('submit', (e: Event) => {
   ui.rawFocus = null;
 
   if (kind === 'ob-next') { obNext(); return; }
+
+  if (kind === 'cycle-salary') {
+    const amount = ui.cycleAmount === null ? state.salary : parseAmount(ui.cycleAmount);
+    const bonus = parseAmount(ui.cycleBonus);
+    if (!(amount > 0) || amount > 1000000) {
+      ui.cycleError = 'Scrivi quanto è arrivato stavolta, es. 2.000.';
+      render(); return;
+    }
+    if (bonus > 1000000) {
+      ui.cycleError = 'Il bonus sembra troppo grande: controlla il numero.';
+      render(); return;
+    }
+    confirmCycleSalary(amount, bonus, ui.cycleBonusGoal);
+    return;
+  }
 
   if (kind === 'less') {
     const amount = parseAmount(ui.lessAmount);
@@ -2312,11 +2478,13 @@ document.addEventListener('submit', (e: Event) => {
 /* ------------------------------------------------------------------ */
 const AMOUNT_BINDS: string[] = [
   'ob-amount', 'ob-exp', 'ob-add-amount', 'ob-goal-target', 'ob-goal-saved',
-  'less-amount', 'imprevisto-amount', 'salary', 'add-fixed-amount',
+  'less-amount', 'imprevisto-amount', 'cycle-amount', 'cycle-bonus',
+  'salary', 'add-fixed-amount',
   'mand-amount', 'goal-target', 'goal-saved', 'new-goal-target',
 ];
 const NO_RENDER_BINDS: string[] = [
   'ob-add-name', 'ob-add-amount', 'less-amount', 'imprevisto-amount',
+  'cycle-amount', 'cycle-bonus', 'cycle-bonus-goal',
   'add-fixed-name', 'add-fixed-amount',
 ];
 
@@ -2348,17 +2516,22 @@ function handleBind(el: HTMLInputElement): void {
     case 'ob-goal-date': ui.ob.goalDate = value ? value.slice(0, 7) : ''; break;
     case 'ob-goal-saved': ui.ob.goalSaved = value; break;
     /* dashboard */
+    case 'cycle-amount': ui.cycleAmount = value; ui.cycleError = ''; break;
+    case 'cycle-bonus': ui.cycleBonus = value; ui.cycleError = ''; break;
+    case 'cycle-bonus-goal': ui.cycleBonusGoal = el.checked === true; break;
     case 'less-amount': ui.lessAmount = value; break;
     case 'imprevisto-amount': ui.imprevistoAmount = value; break;
     /* stipendio */
     case 'salary':
       state.salary = clamp(parseAmount(value), 0, 1000000);
+      state.salaryConfirmedPeriod = periodOf(state).key;
       save();
       break;
     case 'salary-date':
       if (validISODate(value) && value <= todayISO()) {
         state.salaryDate = value;
         state.payday = parseISODate(value).getDate();
+        state.salaryConfirmedPeriod = periodOf(state).key;
         save();
       }
       break;
@@ -2425,8 +2598,12 @@ document.addEventListener('input', (e: Event) => {
 });
 document.addEventListener('change', (e: Event) => {
   const el = e.target as HTMLInputElement;
+  if (el.dataset && el.dataset.importFile) {
+    handleImportFile(el.files && el.files[0]);
+    return;
+  }
   if (!el.dataset || !el.dataset.bind) return;
-  if (el.type !== 'date') return;
+  if (el.type !== 'date' && el.type !== 'checkbox') return;
   handleBind(el);
 });
 
