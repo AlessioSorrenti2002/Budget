@@ -1,5 +1,5 @@
-/* EasyBudget — il budget facile. Replica statica della madre v52 (23 dicembre):
-   spazi minimal compatti e simmetrici, tre numeri veri in Dashboard. */
+/* EasyBudget — il budget facile. Replica statica della madre dopo v52 (24 dicembre): fade singola cambio
+   scheda/step, ruggini telefono corrette, spazi minimal, tre numeri veri. */
 *{box-sizing:border-box}
 :root{
   --bg:#eef3ec; --surface:#ffffff; --surface2:#f4f8f2; --text:#14261c; --dim:#5c7264;
@@ -30,7 +30,7 @@ ul{padding:0;list-style:none}
 strong{font-weight:800}
 .display{font-family:Sora,Manrope,system-ui,sans-serif;letter-spacing:-.03em}
 .num{font-variant-numeric:tabular-nums}
-.app{max-width:768px;margin:0 auto;padding:0 16px 40px}
+.app{max-width:768px;margin:0 auto;padding:0 16px calc(56px + env(safe-area-inset-bottom))}
 @media(min-width:1024px){.app{max-width:1024px}}
 
 /* spaziature compatte e simmetriche (madre v52) */
@@ -85,7 +85,7 @@ strong{font-weight:800}
 .btn-hero{background:var(--hero-accent);color:var(--on-accent)}
 .btn-primary{width:100%;border-radius:999px;background:var(--accent);color:var(--on-accent);
   padding:14px 20px;font-size:18px;font-weight:700;margin-top:16px}
-.btn-back{width:100%;border-radius:999px;padding:10px;font-weight:700;color:var(--dim);margin-top:8px}
+.btn-back{width:100%;min-height:44px;border-radius:999px;padding:10px;font-weight:700;color:var(--dim);margin-top:8px}
 .underline{text-decoration:underline}
 .dot{width:10px;height:10px;border-radius:999px;display:inline-block;flex-shrink:0}
 .dot12{width:12px;height:12px;border-radius:999px;display:inline-block;flex-shrink:0}
@@ -94,9 +94,9 @@ strong{font-weight:800}
 /* header / nav */
 .logo{font-family:Sora,Manrope,sans-serif;font-size:18px;font-weight:800;letter-spacing:-.03em}
 .logo .accent{color:var(--accent)}
-.theme-pill{background:var(--surface);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700}
+.theme-pill{background:var(--surface);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;min-height:44px;flex-shrink:0}
 .nav{margin-top:8px;background:var(--surface);padding:4px;border-radius:999px;display:flex;gap:4px}
-.nav button{flex:1 1 0%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px;padding:8px 4px;
+.nav button{flex:1 1 0%;min-width:0;min-height:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px;padding:8px 4px;
   font-size:12px;letter-spacing:-.025em;color:var(--dim);font-weight:600}
 .nav button.active{background:var(--accent);color:var(--on-accent);font-weight:700}
 @media(min-width:640px){.nav button{font-size:14px}}
@@ -146,9 +146,9 @@ input[type="date"]{color-scheme:light}
 
 /* slider: traccia 6px, thumb 22px, colore = currentColor inline */
 .slider-row{display:flex;align-items:center;gap:8px;width:100%}
-.slider-btn{width:36px;height:36px;border-radius:999px;background:var(--surface2);
+.slider-btn{width:44px;height:44px;border-radius:999px;background:var(--surface2);
   font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--text)}
-.slider-btn40{width:40px;height:40px;border-radius:999px;background:var(--surface2);
+.slider-btn40{width:44px;height:44px;border-radius:999px;background:var(--surface2);
   font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--text)}
 input[type="range"]{
   -webkit-appearance:none;appearance:none;flex:1 1 0%;min-width:0;height:32px;
@@ -167,12 +167,14 @@ input[type="range"]:focus{box-shadow:none}
 input[type="range"]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* onboarding */
-.ob-header{padding-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ob-header{padding-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ob-header>span{min-width:0}
 .ob-logo{font-family:Sora,Manrope,sans-serif;font-size:16px;font-weight:800;letter-spacing:-.03em}
 .progress{margin-top:12px;display:flex;gap:8px}
 .progress span{height:6px;flex:1 1 0%;border-radius:999px;background:var(--border)}
 .progress span.on{background:var(--accent)}
-.ob-center{min-height:calc(100vh - 140px);display:flex;flex-direction:column;justify-content:center;padding:20px 0}
+.ob-center{display:flex;flex-direction:column;justify-content:flex-start;padding:20px 0 8px}
+@media(min-height:760px){.ob-center{min-height:calc(100vh - 160px);justify-content:center}}
 .ob-title{font-family:Sora,Manrope,sans-serif;font-size:clamp(36px,11vw,48px);font-weight:800;line-height:1.05;letter-spacing:-.03em}
 .ob-title .q{color:var(--accent)}
 .profile-card{width:100%;border-radius:24px;display:flex;align-items:center;justify-content:space-between;
@@ -188,11 +190,11 @@ input[type="range"]:focus-visible{outline:2px solid var(--accent);outline-offset
   font-family:Sora,Manrope,sans-serif;font-size:clamp(36px,11vw,48px);font-weight:800;letter-spacing:-.03em}
 .amount-hero input:focus{box-shadow:none}
 .amount-hero .eur-sign{font-family:Sora,Manrope,sans-serif;font-size:30px;font-weight:800;color:var(--dim)}
-.chip{border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;background:var(--surface);color:var(--dim)}
+.chip{border-radius:999px;min-height:44px;padding:10px 16px;font-size:14px;font-weight:700;background:var(--surface);color:var(--dim)}
 .chip.sel{background:var(--accent);color:var(--on-accent)}
-.chip2{border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;background:var(--surface2);color:var(--dim)}
+.chip2{border-radius:999px;min-height:44px;padding:8px 16px;font-size:14px;font-weight:700;background:var(--surface2);color:var(--dim)}
 .chip2.sel{background:var(--accent);color:var(--on-accent)}
-.chip-sm{border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;background:var(--surface2);color:var(--dim)}
+.chip-sm{border-radius:999px;min-height:44px;padding:8px 14px;font-size:14px;font-weight:600;background:var(--surface2);color:var(--dim)}
 
 /* donut compatto, centrato, senza sfondo; anello sottile in sectorPath */
 .donut-wrap{position:relative;aspect-ratio:1/1;width:184px;margin:0 auto;flex-shrink:0;
@@ -249,26 +251,13 @@ input[type="range"]:focus-visible{outline:2px solid var(--accent);outline-offset
 @keyframes fade-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes donut-center{from{opacity:0;transform:translateY(5px) scale(.96)}to{opacity:1;transform:none}}
 .fade-in{animation:fade-in .45s ease both}
-.fade-page{animation:fade-in .4s ease both}
-.fade-page>*{animation:fade-in .5s ease both}
-.fade-page>*:nth-child(1){animation-delay:.05s}
-.fade-page>*:nth-child(2){animation-delay:.1s}
-.fade-page>*:nth-child(3){animation-delay:.15s}
-.fade-page>*:nth-child(4){animation-delay:.2s}
-.fade-page>*:nth-child(5){animation-delay:.25s}
-.fade-page>*:nth-child(6){animation-delay:.3s}
-.fade-page>*:nth-child(n+7){animation-delay:.35s}
-.stagger>*{animation:fade-in .5s ease both}
-.stagger>*:nth-child(1){animation-delay:.05s}
-.stagger>*:nth-child(2){animation-delay:.1s}
-.stagger>*:nth-child(3){animation-delay:.15s}
-.stagger>*:nth-child(4){animation-delay:.2s}
-.stagger>*:nth-child(5){animation-delay:.25s}
-.stagger>*:nth-child(6){animation-delay:.3s}
-.stagger>*:nth-child(n+7){animation-delay:.35s}
+.fade-page{animation:fade-in .38s ease both}
 @media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
+  *,*::before,*::after{transition:none!important}
+  .fade-page{animation:fade-opacity .25s ease both!important}
+  .fade-in,.view-title,.donut-center-anim,.completed-overlay{animation:none!important}
 }
+@keyframes fade-opacity{from{opacity:0}to{opacity:1}}
 
 /* overflow mobile + focus visibile (debug) */
 input{min-width:0}
@@ -277,6 +266,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .amount-hero input:focus-visible{outline:none}
 @media(max-width:480px){
   .app{padding-left:14px;padding-right:14px}
+  .ob-title{font-size:clamp(32px,10vw,42px)}
+  .profile-card{padding:14px 16px;min-height:44px}
+  .input-sm{max-width:100%}
   .card-num,.bucket-num{font-size:26px}
   .donut-wrap{width:184px}
   .three-value{font-size:clamp(21px,6.8vw,30px)}
@@ -287,8 +279,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
    Fade/stagger solo con data-animate="1" (cambio vista/onboarding).
    Esclusa donut-center-anim: micro-animazione solo del centro donut. */
 #app[data-animate="0"] .fade-page,
-#app[data-animate="0"] .fade-page>*,
-#app[data-animate="0"] .stagger>*,
 #app[data-animate="0"] .fade-in,
 #app[data-animate="0"] .view-title,
 #app[data-animate="0"] .completed-overlay{animation:none!important}

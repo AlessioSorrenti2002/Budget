@@ -715,7 +715,7 @@ const PROFILES: { id: Profile; label: string; sub: string }[] = [
 ];
 const GOAL_PRESETS: string[] = ['Vacanza', 'Fondo emergenza', 'Auto', 'Casa', 'Libertà'];
 const FIXED_PRESETS: string[] = ['Affitto', 'Mutuo', 'Bollette', 'Alimentari', 'Assicurazione auto', 'Finanziamento', 'Abbonamenti'];
-const MARKER = 'EasyBudget · versione VS Code 23 dicembre';
+const MARKER = 'EasyBudget · versione VS Code 24 dicembre';
 
 function fieldVal(fid: string, computed: string): string {
   if (ui.rawFocus && ui.rawFocus.fid === fid) return ui.rawFocus.value;
@@ -749,6 +749,7 @@ function render(): void {
   app.dataset.animate = animate ? '1' : '0';
   app.innerHTML = state.flowVersion < 4 ? onboardingHtml() : mainHtml();
   bindSliders();
+  if (animate && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
   if (!animate && typeof window.scrollTo === 'function') window.scrollTo(scrollX, scrollY);
   if (ui.autofocus) {
     ui.autofocus = false;
@@ -957,7 +958,7 @@ function onboardingHtml(): string {
       + '<div class="mt24 space8">'
       + ob.expenses.map((r, i) =>
         '<div class="flex items-center gap12 card px20 py12">'
-        + '<span class="flex1 semibold">' + esc(r.label) + '</span>'
+        + '<span class="flex1 minw0 semibold">' + esc(r.label) + '</span>'
         + '<input class="input-sm num text-right bold" style="width:96px" data-fid="ob-exp-' + i + '" '
         + 'data-bind="ob-exp" data-index="' + i + '" inputmode="decimal" pattern="[0-9.,]*" maxlength="10" '
         + 'placeholder="0" aria-label="' + esc(r.label) + ' (€ al mese)" value="'
@@ -1056,7 +1057,7 @@ function onboardingHtml(): string {
     + STEP_LABELS.map((_, i) => '<span class="' + (i <= ob.step ? 'on' : '') + '"></span>').join('')
     + '</div>'
     + '<div class="ob-center"><form data-form="ob-next" novalidate>'
-    + '<div class="stagger">' + inner + '</div>'
+    + '<div class="fade-page">' + inner + '</div>'
     + (ob.error ? '<p class="error" role="alert">' + esc(ob.error) + '</p>' : '')
     + '<button type="submit" class="btn-primary">' + primaryLabel + '</button>'
     + (ob.step === 4

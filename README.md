@@ -22,7 +22,7 @@ spese primarie 1.023 € già coperte. Nessun totale che mescola primarie e svag
 Da VS Code fai **Pull** (Source Control → Pull) per ricevere l'ultima versione,
 poi ricarica la pagina (Live Server si ricarica da solo).
 In fondo a ogni schermata trovi il marker discreto
-«EasyBudget · versione VS Code 23 dicembre» per verificare che la copia sia aggiornata.
+«EasyBudget · versione VS Code 24 dicembre» per verificare che la copia sia aggiornata.
 
 ## Come funziona il ciclo
 
